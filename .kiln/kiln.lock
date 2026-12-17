@@ -1,31 +1,11 @@
 # Written by kiln init and kiln update. Don't edit: kiln uses these hashes to
 # tell your edits apart from files it can safely replace.
-version: v0.1.0-1-gd298ddd-dirty
+version: v0.1.0-2-g161b1bb-dirty
 files:
-    skills/kiln-build/SKILL.md: sha256:8611971621d2da012ab54887866094c20122afd4dd176573c0e19e86707db196
-    skills/kiln-commit/SKILL.md: sha256:87b14b6c2b819366db9aabf2012993c7f1aefa93e36e099de70ddcda58996f0b
-    skills/kiln-explore/SKILL.md: sha256:6c7af00f3690ef399029a86c19c46b22322914d3708ce0eb513e03edd166f869
-    skills/kiln-issue/SKILL.md: sha256:343e4d304107aa150bd5e81ed6b28fa3f33077f9490e629384e435c4c2a5837b
-    skills/kiln-log/SKILL.md: sha256:ebc75ed06f6b60a03fe74dd6d167f1dd876379a613998cf671f5955e13d1781b
-    skills/kiln-merge/SKILL.md: sha256:d0b645b6fff8c135335e3326397c84098304bc3296f929d707b41b0c9c4449fa
-    skills/kiln-onboard/SKILL.md: sha256:20167731ed0d1eb7e03acfb92e722703a9c606c62f6d490f6046933245c1d93e
-    skills/kiln-plan/SKILL.md: sha256:4785f8a298bef899ab1f10f6eeb7caf14c494dfa335191985c46fcf69de508b0
-    skills/kiln-pr/SKILL.md: sha256:6d2986ddadee9aa218ecdd3e8071ea3331cb923fa5be4ac704fce7a2f162d275
-    skills/kiln-recall/SKILL.md: sha256:c05a901cd06e22749c2cbbb8dc0691f959df042ef782003bc98c42414111402b
-    skills/kiln-release/SKILL.md: sha256:f50d8fedcc91867eb987158e81db7b561924404a7857114af73073aca2656d45
-    skills/kiln-resume/SKILL.md: sha256:a716333ecf8d4a8a97219cb91b49f5ff13edbe79d9ae52538fbb91bc83ed0d65
-    skills/kiln-retro/SKILL.md: sha256:8d99fb7bdb9954499804d110b0ea5244a2275960153b33267fb98f66763534f7
-    skills/kiln-review/SKILL.md: sha256:0ed9138e02ffb8d8509dd6b14ce63223a6e2c338c717784acd04e84bc054f18a
-    skills/kiln-start/SKILL.md: sha256:89b0a48a9ebc177f07d362e9fd6675eadd6cd90d617af986ba0767c675e03faa
-    skills/kiln-status/SKILL.md: sha256:c54f67dc9747a19c308c657fc6f0c97987df0feb11ed6f2f39f07c14f782c4cd
-    skills/kiln-triage/SKILL.md: sha256:18805f84b8fba9fa10b822ed3539916136dd82cd8da777c5b1a527926f82a02e
-    skills/kiln-verifier/SKILL.md: sha256:aa1a7ce080b82827fdecba27d312dc588a921fc1281305f6ff28b469515ec262
-    skills/kiln-verify/SKILL.md: sha256:90d77c88a321c0bce9d8856a8b8a51d821c7c635bf05480cc9e7e174db9cc37f
-    skills/kiln-watch/SKILL.md: sha256:42e412c46a9ba8ab8711045aa8320e623a768bd0b725a4d2dc2f4fd92a4f9f6c
-    skills/kiln/SKILL.md: sha256:af8605b92996da953dbd9b6e4f4502264194a137d6cf3e1a00baa21967e22734
-    skills/kiln/playbooks/bug.md: sha256:dd980c9b925eb90b35b1e405cbe61f826726fed361228790b4746bd6ced40c15
-    skills/kiln/playbooks/chore.md: sha256:47ef0151cc6e407a6510784b7197b9d8b09cccc8982ef955ac7014c1531237cf
-    skills/kiln/playbooks/feature.md: sha256:22a00885a1d62a3db1e13be4e7381304c80f41a8883d3a7bd682807d3a532611
-    skills/kiln/playbooks/investigate.md: sha256:d9d41618ba592de38f71b5aba3b5e5c9511749e71399eb04e4233673c7b5a124
-    skills/kiln/playbooks/refactor.md: sha256:1959c42e76546df81b9f647a8dd3e65af1b2fd2b6e608457cfe311ba6209cadd
-    skills/kiln/playbooks/release.md: sha256:daa8f0b71370df236bd44570f6612937ddcb34daf1f69298e6ceb92964c0d323
+    skills/kiln-onboard/SKILL.md: sha256:e5f4da382346bf1f2c6d556f601d71e7b3d05920a558ec772900c5d3a5623fd6
+    skills/kiln-release/SKILL.md: sha256:4cb5ada2c0aeb840e87a89c3b6bd5641dea5cb951b0ed5db6602d293aa25ea7c
+    skills/kiln-retro/SKILL.md: sha256:9950e52adc4958bb6383175e3d8d05e261d3bd9025042db448b68e49a143c924
+    skills/kiln-review/SKILL.md: sha256:791479a1630e036a4dd14e4a30bd17936df2c0195689a6215aa7c4017a5b32d9
+    skills/kiln-verify/SKILL.md: sha256:e039e408bfedd48d8b2debb624b06972f368c7d698a984c0714a3a01b28fa8db
+    skills/kiln/SKILL.md: sha256:31c6ec3c600051ad95a8df240572cf8da8c0c9b929a743256b8aa4fe29afa80e
+    skills/kiln/worker.md: sha256:9b7c49d3721ecee8bc474c6fffb0eece181b37a2c086d9b48f6527799872a46d

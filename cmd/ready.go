@@ -19,10 +19,9 @@ var readyCmd = &cobra.Command{
 	Long: `Say whether a PR can squash merge right now, and list everything that's left.
 
 Checks: open and not a draft · no conflicts · every CI check passed · no changes
-requested · no unresolved review threads · Closes #N in the body · a fresh
-VERIFIED and PASS in the task journal. Housekeeping PRs on kiln/ branches with no
-issue number (release, retro, onboard) only need the GitHub checks. INCONCLUSIVE
-blocks unless you pass --accept-inconclusive.
+requested · no unresolved review threads · fresh VERIFIED and PASS attestations.
+Housekeeping PRs (kiln/release-*, kiln/retro-*, kiln/onboard, kiln/verify-*) only
+need the GitHub checks. INCONCLUSIVE blocks unless you pass --accept-inconclusive.
 
 Exits 3 when the PR isn't ready.`,
 	Example: `  kiln ready 57

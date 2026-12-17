@@ -43,8 +43,11 @@ func TestValidate(t *testing.T) {
 
 func TestGateActive(t *testing.T) {
 	c := Default()
-	if !c.GateActive("plan", "S") || !c.GateActive("merge", "M") {
-		t.Fatal("gated stops at both gates")
+	if c.GateActive("plan", "S") || c.GateActive("plan", "M") {
+		t.Fatal("default gated mode skips plan for S and M")
+	}
+	if !c.GateActive("plan", "L") || !c.GateActive("merge", "M") {
+		t.Fatal("default gated mode stops at merge and L plan")
 	}
 	c.Autonomy = "autopilot"
 	if c.GateActive("merge", "M") || c.GateActive("plan", "M") {
@@ -54,7 +57,7 @@ func TestGateActive(t *testing.T) {
 		t.Fatal("L forces the plan gate")
 	}
 	c.Autonomy = "manual"
-	if !c.GateActive("merge", "S") {
+	if !c.GateActive("merge", "S") || !c.GateActive("plan", "S") {
 		t.Fatal("manual stops everywhere")
 	}
 }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/pavelsimo/kiln/internal/assets"
 	"github.com/pavelsimo/kiln/internal/config"
-	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/lock"
 )
 
@@ -29,27 +28,9 @@ var AgentDirs = map[string]string{
 	"cursor": ".cursor/skills",
 }
 
-// Labels are the 14 labels kiln init creates.
-var Labels = []ghx.Label{
-	{Name: "kiln:needs-triage", Color: "b48767", Description: "kiln: needs acceptance criteria, type and size"},
-	{Name: "kiln:ready", Color: "d9a066", Description: "kiln: ready to plan or start"},
-	{Name: "kiln:planned", Color: "e0503a", Description: "kiln: plan posted, waiting at gate 1"},
-	{Name: "kiln:in-progress", Color: "ff6b2b", Description: "kiln: being built in its own worktree"},
-	{Name: "kiln:review", Color: "ffae42", Description: "kiln: PR open, verifying and reviewing"},
-	{Name: "kiln:blocked", Color: "b60205", Description: "kiln: blocked, see the latest comment"},
-	{Name: "type:feature", Color: "7ccb9c", Description: "New behavior a user can see"},
-	{Name: "type:bug", Color: "d73a4a", Description: "Something is wrong today"},
-	{Name: "type:refactor", Color: "8fabbb", Description: "Same behavior, better shape"},
-	{Name: "type:chore", Color: "cdbdad", Description: "Deps, config, cleanup"},
-	{Name: "type:docs", Color: "0075ca", Description: "Documentation"},
-	{Name: "size:S", Color: "c2e0c6", Description: "One area, about 100 lines, no public interface change"},
-	{Name: "size:M", Color: "fbca04", Description: "Several modules, or a public interface change"},
-	{Name: "size:L", Color: "e99695", Description: "Cross-cutting, migrations, security or data"},
-}
-
 // Action is one thing init or update did (or would do, in a dry run).
 type Action struct {
-	Kind   string `json:"kind"` // create, replace, skip, keep, conflict, link, unlink, label, remove
+	Kind   string `json:"kind"` // create, replace, skip, keep, conflict, link, unlink, remove
 	Path   string `json:"path"`
 	Detail string `json:"detail,omitempty"`
 }
@@ -60,7 +41,6 @@ type Report struct {
 	DryRun  bool     `json:"dry_run"`
 	Agents  []string `json:"agents"`
 	Skills  int      `json:"skills"`
-	Labels  int      `json:"labels"`
 	Actions []Action `json:"actions"`
 }
 
@@ -86,7 +66,6 @@ type Options struct {
 	Force   bool
 	DryRun  bool
 	Version string
-	GH      *ghx.GH // nil skips GitHub (labels)
 }
 
 type writer struct {
@@ -166,7 +145,7 @@ func resolveAgents(opts Options) ([]string, error) {
 }
 
 // Init installs kiln into opts.Root.
-func Init(ctx context.Context, opts Options) (Report, error) {
+func Init(_ context.Context, opts Options) (Report, error) {
 	rep := Report{Root: opts.Root, DryRun: opts.DryRun}
 	w := writer{root: opts.Root, dryRun: opts.DryRun, rep: &rep}
 	agents, err := resolveAgents(opts)
@@ -191,10 +170,11 @@ func Init(ctx context.Context, opts Options) (Report, error) {
 	}
 	rep.Skills = len(assets.SkillNames())
 
-	// config, memory and verify are yours: written once, never overwritten
+	// config, PROJECT.md and verify are yours: written once, never overwritten
 	cfg := assets.Template("kiln/config.yaml")
 	cfg = setAgentsLine(cfg, agents)
-	for rel, data := range assets.Templates("kiln") {
+	for _, rel := range sortedKeys(assets.Templates("kiln")) {
+		data := assets.Templates("kiln")[rel]
 		if rel == "config.yaml" {
 			data = cfg
 		}
@@ -210,38 +190,15 @@ func Init(ctx context.Context, opts Options) (Report, error) {
 		return rep, err
 	}
 
-	conf := config.Default()
-	if c, err := config.Load(opts.Root); err == nil {
-		conf = c
-	}
-	if conf.GitHub.Templates {
-		if !hasPRTemplate(opts.Root) || opts.Force {
-			if err := w.writeIfAbsent(".github/pull_request_template.md", assets.Template("github/pull_request_template.md"), opts.Force); err != nil {
-				return rep, err
-			}
-		} else {
-			rep.add("skip", ".github/pull_request_template.md", "a PR template already exists")
-		}
-		if err := w.writeIfAbsent(".github/ISSUE_TEMPLATE/kiln-task.yml", assets.Template("github/ISSUE_TEMPLATE/kiln-task.yml"), opts.Force); err != nil {
+	if !hasPRTemplate(opts.Root) || opts.Force {
+		if err := w.writeIfAbsent(".github/pull_request_template.md", assets.Template("github/pull_request_template.md"), opts.Force); err != nil {
 			return rep, err
 		}
+	} else {
+		rep.add("skip", ".github/pull_request_template.md", "a PR template already exists")
 	}
-	if conf.GitHub.CI {
-		if err := w.writeIfAbsent(".github/workflows/ci.yml", assets.Template("github/workflows/ci.yml"), opts.Force); err != nil {
-			return rep, err
-		}
-	}
-	if opts.GH != nil && conf.GitHub.Labels {
-		for _, l := range Labels {
-			rep.add("label", l.Name, "")
-			if opts.DryRun {
-				continue
-			}
-			if err := opts.GH.CreateLabel(ctx, l); err != nil {
-				return rep, fmt.Errorf("creating label %s: %w", l.Name, err)
-			}
-		}
-		rep.Labels = len(Labels)
+	if err := w.writeIfAbsent(".github/workflows/ci.yml", assets.Template("github/workflows/ci.yml"), opts.Force); err != nil {
+		return rep, err
 	}
 
 	lk.Version = opts.Version

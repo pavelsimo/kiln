@@ -41,7 +41,7 @@ type Finding struct {
 type Driver struct {
 	Exists   bool           `json:"exists"`
 	Features int            `json:"features"`
-	Behind   map[string]int `json:"behind"` // feature → commits touching its sources since the driver changed
+	Behind   map[string]int `json:"behind"` // feature -> commits touching its sources since the driver changed
 }
 
 // Report is the full doctor output.
@@ -74,13 +74,12 @@ func Run(ctx context.Context, opts Options) Report {
 	if _, _, ok := gitx.ParseGitHubRemote(remote); ok {
 		r.add("remote", OK, "origin is "+remote, "")
 	} else {
-		r.add("remote", Fail, "no GitHub remote named origin", "git remote add origin git@github.com:<owner>/<repo>.git")
+		r.add("remote", Warn, "no GitHub remote named origin", "git remote add origin git@github.com:<owner>/<repo>.git")
 	}
 
 	if opts.GH != nil {
 		if login, err := opts.GH.Login(ctx); err == nil {
 			r.add("gh", OK, "gh authenticated as "+login, "")
-			checkLabels(ctx, &r, opts.GH)
 		} else {
 			r.add("gh", Fail, "gh is not authenticated", "gh auth login")
 		}
@@ -104,6 +103,7 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 	}
 
+	checkProject(&r, root)
 	checkSkills(&r, root, opts.Version)
 	checkLinks(&r, root, cfg.Agents)
 	checkWorktrees(ctx, &r, g, root, cfg)
@@ -118,27 +118,18 @@ func Run(ctx context.Context, opts Options) Report {
 	return r
 }
 
-func checkLabels(ctx context.Context, r *Report, gh *ghx.GH) {
-	ls, err := gh.Labels(ctx)
-	if err != nil {
-		r.add("labels", Fail, "couldn't list labels: "+err.Error(), "")
-		return
+func checkProject(r *Report, root string) {
+	b, err := os.ReadFile(filepath.Join(root, ".kiln/PROJECT.md"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		r.add("project", Warn, ".kiln/PROJECT.md not found", "run /kiln-onboard")
+	case err != nil:
+		r.add("project", Fail, err.Error(), "fix .kiln/PROJECT.md")
+	case strings.Contains(string(b), "Run `/kiln-onboard` to fill this in"):
+		r.add("project", Warn, ".kiln/PROJECT.md is still the default skeleton", "run /kiln-onboard")
+	default:
+		r.add("project", OK, ".kiln/PROJECT.md present", "")
 	}
-	have := map[string]bool{}
-	for _, l := range ls {
-		have[l.Name] = true
-	}
-	var missing []string
-	for _, l := range install.Labels {
-		if !have[l.Name] {
-			missing = append(missing, l.Name)
-		}
-	}
-	if len(missing) > 0 {
-		r.add("labels", Fail, fmt.Sprintf("%d labels missing: %s", len(missing), strings.Join(missing, ", ")), "kiln init")
-		return
-	}
-	r.add("labels", OK, fmt.Sprintf("%d kiln labels present", len(install.Labels)), "")
 }
 
 func checkSkills(r *Report, root, version string) {
@@ -257,9 +248,7 @@ func checkWorktrees(ctx context.Context, r *Report, g *gitx.Git, root string, cf
 			stale = append(stale, w.Path)
 			continue
 		}
-		if _, ok := gitx.BranchIssue(w.Branch); ok {
-			active++
-		}
+		active++
 	}
 	if len(stale) > 0 {
 		r.add("worktrees", Warn, fmt.Sprintf("%d stale worktrees: %s", len(stale), strings.Join(stale, ", ")), "git worktree prune")
@@ -283,7 +272,7 @@ func checkDriver(ctx context.Context, r *Report, g *gitx.Git, verifyDir, verifyR
 		r.add("checks", Fail, err.Error(), "fix "+filepath.Join(verifyRel, checks.File))
 	}
 	if _, err := os.Stat(filepath.Join(verifyDir, "DRIVER.md")); err != nil {
-		r.add("driver", Warn, "no verify driver yet; UI and API checks will be INCONCLUSIVE", "run /kiln-verifier create (or /kiln-onboard)")
+		r.add("driver", Warn, "no verify driver yet; UI and API checks will be INCONCLUSIVE", "run /kiln-verify create (or /kiln-onboard)")
 		return d
 	}
 	d.Exists = true
@@ -325,7 +314,7 @@ func checkDriver(ctx context.Context, r *Report, g *gitx.Git, verifyDir, verifyR
 			parts = append(parts, fmt.Sprintf("%s +%d", f, n))
 		}
 		sort.Strings(parts)
-		r.add("driver", Warn, fmt.Sprintf("driver is behind: %d commits touched feature sources (%s)", total, strings.Join(parts, ", ")), "kiln-retro runs kiln-verifier maintain")
+		r.add("driver", Warn, fmt.Sprintf("driver is behind: %d commits touched feature sources (%s)", total, strings.Join(parts, ", ")), "run /kiln-verify maintain (or /kiln-retro)")
 	default:
 		r.add("driver", OK, fmt.Sprintf("driver current · %d features", d.Features), "")
 	}

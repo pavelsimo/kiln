@@ -1,12 +1,12 @@
 # kiln config. Written by kiln init; edit freely, kiln update never touches it.
 version: 1
 
-# How often kiln stops for you: manual | gated | autopilot
+# When kiln stops for you: manual | gated | autopilot
 autonomy: gated
-# The gates used when autonomy is gated
-gates: [plan, merge]
+# Gates used in gated mode: plan, merge. L tasks always force the plan gate.
+gates: [merge]
 
-# How hard kiln checks its own work, by size label
+# Verify and review depth by size: S | M | L
 rigor:
   S: { verify: self, review: self }
   M: { verify: self, review: independent }
@@ -14,13 +14,12 @@ rigor:
 
 verify:
   dir: .kiln/verify        # DRIVER.md · features/ · checks.yaml
-  live: [ui, api]          # surfaces that need evidence step 5 at M and L
+  live: [ui, api]          # surfaces that need live proof (ladder 5) at M and L
 
 conventions:
   commits: gitmoji-conventional
-  branch: "kiln/{issue}-{slug}"
+  branch: "kiln/{slug}"
   merge: squash
-  pr: ready                # never draft
 
 worktrees:
   dir: "../{repo}.kiln"
@@ -33,4 +32,3 @@ release:
   publish: auto            # auto | gh | tag
 
 agents: [claude, codex, cursor]
-github: { labels: true, templates: true, ci: true }

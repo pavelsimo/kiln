@@ -21,16 +21,26 @@ func TestParseGitHubRemote(t *testing.T) {
 	}
 }
 
-func TestBranches(t *testing.T) {
+func TestBranchesAndSlug(t *testing.T) {
 	if n, ok := BranchIssue("kiln/42-dark-mode"); !ok || n != 42 {
 		t.Errorf("got %d %v", n, ok)
 	}
-	for _, b := range []string{"main", "kiln/release-v1.4.0", "kiln/retro-2026-10-28", "feature/42-x"} {
+	for _, b := range []string{"main", "kiln/dark-mode", "kiln/release-v1.4.0", "feature/42-x"} {
 		if _, ok := BranchIssue(b); ok {
-			t.Errorf("%s should not be a task branch", b)
+			t.Errorf("%s should not have a branch issue number", b)
 		}
 	}
-	if !IsHousekeepingBranch("kiln/release-v1.4.0") || !IsHousekeepingBranch("kiln/onboard") || IsHousekeepingBranch("kiln/42-x") || IsHousekeepingBranch("main") {
-		t.Error("housekeeping detection is off")
+	for _, b := range []string{"kiln/release-v1.4.0", "kiln/retro-2026-10-28", "kiln/onboard", "kiln/verify-2026-10-28"} {
+		if !IsHousekeepingBranch(b) {
+			t.Errorf("%s should be a housekeeping branch", b)
+		}
+	}
+	for _, b := range []string{"kiln/dark-mode", "kiln/42-x", "main", "feat/foo"} {
+		if IsHousekeepingBranch(b) {
+			t.Errorf("%s should not be a housekeeping branch", b)
+		}
+	}
+	if got := Slug("✨ Add Dark Mode to Settings!"); got != "add-dark-mode-to-settings" {
+		t.Errorf("Slug = %q", got)
 	}
 }

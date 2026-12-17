@@ -1,14 +1,14 @@
 ---
 feature: github
-sources: ["cmd/status.go", "cmd/ready.go", "cmd/move.go", "cmd/merge.go", "internal/ready/**", "internal/status/**", "internal/state/**", "internal/ghx/**"]
+sources: ["cmd/status.go", "cmd/ready.go", "cmd/merge.go", "internal/ready/**", "internal/status/**", "internal/ghx/**"]
 ---
-# kiln status, ready, move, merge
+# kiln status, ready, merge
 
-How a user reaches it: `/kiln-status`, kiln-pr, kiln-watch and kiln-merge, or a terminal.
+How a user reaches it: `/kiln` or directly in a terminal.
 
-Drive: these need a real GitHub repo, so drive them through tests with the fake gh runner:
-`go test ./internal/ready ./internal/status ./internal/state ./internal/ghx -run . -v`.
-For argument handling, run the binary in the sandbox: `"$KILN" -C "$SANDBOX" move 42 done` exits 2.
+Drive: live GitHub operations are driven through tests with the fake gh runner:
+`go test ./internal/ready ./internal/status ./internal/ghx -v`.
+For local worktree status in the sandbox: `"$KILN" -C "$SANDBOX" status --no-github --json`.
 
 ## Unreachable
 

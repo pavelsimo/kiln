@@ -19,16 +19,16 @@ ready when  `"$KILN" version` prints `kiln <version>` and exits 0
 ## Doctor
 
 ```bash
-"$KILN" -C "$SANDBOX" init --no-github && "$KILN" -C "$SANDBOX" doctor --no-github
+"$KILN" -C "$SANDBOX" init && "$KILN" -C "$SANDBOX" doctor --no-github
 ```
 
-Exits 0 with only warnings (no driver in the sandbox is expected).
+Exits 0 with only warnings (default skeleton PROJECT.md and no driver in the sandbox are expected).
 
 ## Drive
 
 - Run commands with `"$KILN" -C "$SANDBOX" <command>`; add `--json` and read fields with `jq`.
-- Anything that needs GitHub (status, ready, move, merge, labels) can't run in the sandbox. Drive those
-  through the fake gh runner in their package tests (`internal/ready`, `internal/install`), and say so
+- Anything that needs GitHub (status without `--no-github`, ready, merge) can't run in the sandbox. Drive those
+  through the fake gh runner in their package tests (`internal/ready`, `internal/status`, `internal/ghx`), and say so
   in the evidence. Never point them at pavelsimo/kiln.
 - Make commits in the sandbox with `git -C "$SANDBOX" -c user.email=v@kiln.test -c user.name=verify commit`.
 

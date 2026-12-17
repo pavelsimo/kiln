@@ -12,9 +12,6 @@ import (
 	"github.com/pavelsimo/kiln/internal/run"
 )
 
-// MemoryPathspec excludes kiln's memory folder, so journal commits never change a verdict.
-const MemoryPathspec = ":(exclude).kiln/memory"
-
 // Git runs git in Dir.
 type Git struct {
 	R   run.Runner
@@ -87,7 +84,7 @@ func (g *Git) DefaultBranch(ctx context.Context) string {
 	return "main"
 }
 
-// RefExists reports whether a ref resolves.
+// RefExists reports whether a ref resolves to a commit.
 func (g *Git) RefExists(ctx context.Context, ref string) bool {
 	_, err := g.Run(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	return err == nil
@@ -102,9 +99,20 @@ func (g *Git) BaseRef(ctx context.Context) string {
 	return b
 }
 
-// RevParse resolves a revision to a full SHA.
+// RevParse resolves a revision to a full commit SHA.
 func (g *Git) RevParse(ctx context.Context, rev string) (string, error) {
 	return g.Run(ctx, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+}
+
+// Tree returns the tree hash of rev.
+func (g *Git) Tree(ctx context.Context, rev string) (string, error) {
+	return g.Run(ctx, "rev-parse", "--verify", "--quiet", rev+"^{tree}")
+}
+
+// IsAncestor reports whether ancestor is an ancestor of descendant.
+func (g *Git) IsAncestor(ctx context.Context, ancestor, descendant string) bool {
+	_, err := g.Run(ctx, "merge-base", "--is-ancestor", ancestor, descendant)
+	return err == nil
 }
 
 // CurrentBranch returns the checked-out branch name, or "" when detached.
@@ -116,7 +124,7 @@ func (g *Git) CurrentBranch(ctx context.Context) string {
 	return out
 }
 
-// ChangedFiles lists files changed on HEAD since it forked from base.
+// ChangedFiles lists files changed on head since it forked from base.
 func (g *Git) ChangedFiles(ctx context.Context, base, head string) ([]string, error) {
 	out, err := g.Run(ctx, "diff", "--name-only", base+"..."+head)
 	if err != nil {
@@ -125,20 +133,14 @@ func (g *Git) ChangedFiles(ctx context.Context, base, head string) ([]string, er
 	return lines(out), nil
 }
 
-// SameTreeOutsideMemory reports whether a and b differ only inside .kiln/memory/.
-func (g *Git) SameTreeOutsideMemory(ctx context.Context, a, b string) bool {
-	_, err := g.Run(ctx, "diff", "--quiet", a, b, "--", ".", MemoryPathspec)
-	return err == nil
-}
-
-// PatchID returns the stable patch-id of the change from merge-base(base, rev) to rev,
-// ignoring .kiln/memory/. An empty change returns "".
+// PatchID returns the stable patch-id of the change from merge-base(base, rev) to rev.
+// An empty change returns "".
 func (g *Git) PatchID(ctx context.Context, base, rev string) (string, error) {
 	mb, err := g.Run(ctx, "merge-base", base, rev)
 	if err != nil {
 		return "", err
 	}
-	diff, err := g.Run(ctx, "diff", "--no-color", mb, rev, "--", ".", MemoryPathspec)
+	diff, err := g.Run(ctx, "diff", "--no-color", mb, rev)
 	if err != nil {
 		return "", err
 	}
@@ -156,19 +158,35 @@ func (g *Git) PatchID(ctx context.Context, base, rev string) (string, error) {
 	return f[0], nil
 }
 
-// Show returns the contents of path at rev.
-func (g *Git) Show(ctx context.Context, rev, path string) (string, error) {
-	out, err := g.R.Run(ctx, g.Dir, nil, "git", "show", rev+":"+path)
-	return string(out), err
+// NoteShow returns the git note attached to rev under notesRef, or ("", false) if absent.
+func (g *Git) NoteShow(ctx context.Context, notesRef, rev string) (string, bool) {
+	out, err := g.R.Run(ctx, g.Dir, nil, "git", "notes", "--ref="+notesRef, "show", rev)
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
 }
 
-// ListTree lists file names directly under dir at rev.
-func (g *Git) ListTree(ctx context.Context, rev, dir string) ([]string, error) {
-	out, err := g.Run(ctx, "ls-tree", "--name-only", rev, strings.TrimSuffix(dir, "/")+"/")
+// NoteWrite attaches body as a git note on rev under notesRef, overwriting any existing note.
+func (g *Git) NoteWrite(ctx context.Context, notesRef, rev, body string) error {
+	_, err := g.RunInput(ctx, []byte(body), "notes", "--ref="+notesRef, "add", "-f", "-F", "-", rev)
+	return err
+}
+
+// NoteList returns the commit SHAs that carry a note under notesRef.
+func (g *Git) NoteList(ctx context.Context, notesRef string) []string {
+	out, err := g.Run(ctx, "notes", "--ref="+notesRef, "list")
 	if err != nil {
-		return nil, err
+		return nil
 	}
-	return lines(out), nil
+	var commits []string
+	for _, l := range lines(out) {
+		f := strings.Fields(l)
+		if len(f) >= 2 {
+			commits = append(commits, f[1])
+		}
+	}
+	return commits
 }
 
 // Tags returns tags matching pattern, highest version first.
@@ -292,7 +310,7 @@ func (g *Git) IsClean(ctx context.Context, dir string) (bool, error) {
 	return strings.TrimSpace(string(out)) == "", nil
 }
 
-// BranchIssue extracts the issue number from a kiln/<n>-<slug> branch.
+// BranchIssue extracts an optional issue number from a kiln/<n>-<slug> branch.
 func BranchIssue(branch string) (int, bool) {
 	rest, ok := strings.CutPrefix(branch, "kiln/")
 	if !ok {
@@ -311,14 +329,28 @@ func IsReleaseBranch(branch string) bool {
 	return strings.HasPrefix(branch, "kiln/release-v")
 }
 
-// IsHousekeepingBranch reports whether branch is a kiln branch with no issue behind it
-// (kiln/release-v1.4.0, kiln/retro-2026-10-28, kiln/onboard, kiln/verifier-2026-10-28).
+// IsHousekeepingBranch reports whether branch is a kiln maintenance branch
+// (release, retro, onboard, verify-driver) where CI alone is the gate.
 func IsHousekeepingBranch(branch string) bool {
-	if !strings.HasPrefix(branch, "kiln/") {
-		return false
+	for _, prefix := range []string{"kiln/release-", "kiln/retro-", "kiln/onboard", "kiln/verify-"} {
+		if strings.HasPrefix(branch, prefix) {
+			return true
+		}
 	}
-	_, isTask := BranchIssue(branch)
-	return !isTask
+	return false
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// Slug turns a title or phrase into a short lowercase branch slug.
+func Slug(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = nonSlug.ReplaceAllString(s, "-")
+	s = strings.Trim(s, "-")
+	if len(s) > 40 {
+		s = strings.TrimRight(s[:40], "-")
+	}
+	return s
 }
 
 func lines(s string) []string {

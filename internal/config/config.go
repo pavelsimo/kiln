@@ -40,7 +40,6 @@ type Config struct {
 		Commits string `yaml:"commits" json:"commits"`
 		Branch  string `yaml:"branch" json:"branch"`
 		Merge   string `yaml:"merge" json:"merge"`
-		PR      string `yaml:"pr" json:"pr"`
 	} `yaml:"conventions" json:"conventions"`
 	Worktrees struct {
 		Dir         string `yaml:"dir" json:"dir"`
@@ -53,11 +52,6 @@ type Config struct {
 		Publish      string   `yaml:"publish" json:"publish"`
 	} `yaml:"release" json:"release"`
 	Agents []string `yaml:"agents" json:"agents"`
-	GitHub struct {
-		Labels    bool `yaml:"labels" json:"labels"`
-		Templates bool `yaml:"templates" json:"templates"`
-		CI        bool `yaml:"ci" json:"ci"`
-	} `yaml:"github" json:"github"`
 }
 
 // Default returns the config kiln init writes.
@@ -143,8 +137,8 @@ func (c Config) Validate() []error {
 			bad("rigor: unknown size %q", k)
 		}
 	}
-	if !strings.Contains(c.Conventions.Branch, "{issue}") {
-		bad("conventions.branch: must contain {issue}")
+	if !strings.Contains(c.Conventions.Branch, "{slug}") {
+		bad("conventions.branch: must contain {slug}")
 	}
 	if c.Conventions.Merge != "" && c.Conventions.Merge != "squash" {
 		bad("conventions.merge: only squash is supported")

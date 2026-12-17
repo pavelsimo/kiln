@@ -8,9 +8,7 @@ import (
 	"testing"
 
 	"github.com/pavelsimo/kiln/internal/assets"
-	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/lock"
-	"github.com/pavelsimo/kiln/internal/run"
 )
 
 func initRepo(t *testing.T, opts Options) (string, Report) {
@@ -18,7 +16,7 @@ func initRepo(t *testing.T, opts Options) (string, Report) {
 	if opts.Root == "" {
 		opts.Root = t.TempDir()
 	}
-	opts.Version = "0.1.0"
+	opts.Version = "0.2.0"
 	rep, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
@@ -42,16 +40,15 @@ func TestInitTree(t *testing.T) {
 	}
 	mustExist(
 		t, root,
-		".kiln/config.yaml", ".kiln/kiln.lock",
-		".kiln/skills/kiln/SKILL.md", ".kiln/skills/kiln/playbooks/feature.md", ".kiln/skills/kiln-verify/SKILL.md",
-		".kiln/memory/PROJECT.md", ".kiln/memory/lessons.md", ".kiln/memory/decisions/.gitkeep", ".kiln/memory/tasks/.gitkeep",
+		".kiln/config.yaml", ".kiln/kiln.lock", ".kiln/PROJECT.md",
+		".kiln/skills/kiln/SKILL.md", ".kiln/skills/kiln/worker.md", ".kiln/skills/kiln-verify/SKILL.md",
 		".kiln/verify/checks.yaml", ".kiln/verify/features/.gitkeep", ".kiln/verify/evidence/.gitignore",
-		".github/ISSUE_TEMPLATE/kiln-task.yml", ".github/pull_request_template.md", ".github/workflows/ci.yml",
+		".github/pull_request_template.md", ".github/workflows/ci.yml",
 		"AGENTS.md", "CLAUDE.md",
-		".claude/skills/kiln-issue/SKILL.md", ".agents/skills/kiln-issue/SKILL.md", ".cursor/skills/kiln/SKILL.md",
+		".claude/skills/kiln-verify/SKILL.md", ".agents/skills/kiln-review/SKILL.md", ".cursor/skills/kiln/SKILL.md",
 	)
-	target, err := os.Readlink(filepath.Join(root, ".claude/skills/kiln-issue"))
-	if err != nil || target != "../../.kiln/skills/kiln-issue" {
+	target, err := os.Readlink(filepath.Join(root, ".claude/skills/kiln-verify"))
+	if err != nil || target != "../../.kiln/skills/kiln-verify" {
 		t.Errorf("link target = %q, %v", target, err)
 	}
 	agents, _ := os.ReadFile(filepath.Join(root, "AGENTS.md"))
@@ -59,7 +56,7 @@ func TestInitTree(t *testing.T) {
 		t.Errorf("AGENTS.md has no pointer block:\n%s", agents)
 	}
 	lk, err := lock.Load(root)
-	if err != nil || lk.Version != "0.1.0" || len(lk.Files) != len(assets.SkillFiles()) {
+	if err != nil || lk.Version != "0.2.0" || len(lk.Files) != len(assets.SkillFiles()) {
 		t.Errorf("lock = %d files, version %q, %v", len(lk.Files), lk.Version, err)
 	}
 }
@@ -114,24 +111,12 @@ func TestInitAgentsAndDryRun(t *testing.T) {
 	}
 }
 
-func TestInitCreatesLabels(t *testing.T) {
-	fake := &run.Fake{Responses: map[string]run.Response{"gh label create *": {}}}
-	_, rep := initRepo(t, Options{GH: ghx.New(fake, "")})
-	if rep.Labels != len(Labels) || len(fake.Calls) != len(Labels) {
-		t.Fatalf("labels = %d, calls = %d", rep.Labels, len(fake.Calls))
-	}
-	if !strings.Contains(fake.Calls[0], "gh label create kiln:needs-triage --color b48767") || !strings.HasSuffix(fake.Calls[0], "--force") {
-		t.Fatalf("first call = %s", fake.Calls[0])
-	}
-}
-
 func TestUpdate(t *testing.T) {
 	root, _ := initRepo(t, Options{Agents: []string{"claude"}})
 	ctx := context.Background()
-	edited := filepath.Join(root, ".kiln/skills/kiln-commit/SKILL.md")
-	pristine := filepath.Join(root, ".kiln/skills/kiln-pr/SKILL.md")
+	edited := filepath.Join(root, ".kiln/skills/kiln-verify/SKILL.md")
+	pristine := filepath.Join(root, ".kiln/skills/kiln-review/SKILL.md")
 
-	// pretend the installed files came from an older kiln
 	lk, _ := lock.Load(root)
 	old := []byte("old version\n")
 	for _, p := range []string{edited, pristine} {
@@ -139,13 +124,11 @@ func TestUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lk.Files["skills/kiln-commit/SKILL.md"] = lock.Hash(old)
-	lk.Files["skills/kiln-pr/SKILL.md"] = lock.Hash(old)
-	// and you edited one of them
+	lk.Files["skills/kiln-verify/SKILL.md"] = lock.Hash(old)
+	lk.Files["skills/kiln-review/SKILL.md"] = lock.Hash(old)
 	if err := os.WriteFile(edited, []byte("old version\nmy house rule\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// and a skill kiln no longer ships
 	gone := filepath.Join(root, ".kiln/skills/kiln-gone/SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(gone), 0o755); err != nil {
 		t.Fatal(err)
@@ -161,7 +144,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dry, err := Update(ctx, Options{Root: root, DryRun: true, Version: "0.2.0"})
+	dry, err := Update(ctx, Options{Root: root, DryRun: true, Version: "0.3.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,18 +155,18 @@ func TestUpdate(t *testing.T) {
 		t.Fatalf("dry run: %+v", dry.Actions)
 	}
 
-	rep, err := Update(ctx, Options{Root: root, Version: "0.2.0"})
+	rep, err := Update(ctx, Options{Root: root, Version: "0.3.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := assets.SkillFiles()
-	if b, _ := os.ReadFile(pristine); string(b) != string(want["kiln-pr/SKILL.md"]) {
+	if b, _ := os.ReadFile(pristine); string(b) != string(want["kiln-review/SKILL.md"]) {
 		t.Error("untouched file was not replaced")
 	}
 	if b, _ := os.ReadFile(edited); !strings.Contains(string(b), "my house rule") {
 		t.Error("your edit was overwritten")
 	}
-	if b, err := os.ReadFile(edited + NewSuffix); err != nil || string(b) != string(want["kiln-commit/SKILL.md"]) {
+	if b, err := os.ReadFile(edited + NewSuffix); err != nil || string(b) != string(want["kiln-verify/SKILL.md"]) {
 		t.Error("no .kiln-new next to the edited file")
 	}
 	if _, err := os.Stat(gone); !os.IsNotExist(err) {
@@ -196,8 +179,7 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("actions: %+v", rep.Actions)
 	}
 
-	// a second update leaves your edit and its .kiln-new alone
-	rep, err = Update(ctx, Options{Root: root, Version: "0.2.0"})
+	rep, err = Update(ctx, Options{Root: root, Version: "0.3.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +187,7 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("second update changed %d things: %+v", n, rep.Actions)
 	}
 	lk, _ = lock.Load(root)
-	if lk.Version != "0.2.0" {
+	if lk.Version != "0.3.0" {
 		t.Errorf("lock version = %s", lk.Version)
 	}
 }

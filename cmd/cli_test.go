@@ -52,7 +52,7 @@ func TestEndToEnd(t *testing.T) {
 	r := gittest.New(t)
 	r.Git("remote", "add", "origin", "git@github.com:acme/app.git")
 
-	out, code := kiln(t, r.Dir, "init", "--no-github")
+	out, code := kiln(t, r.Dir, "init")
 	if code != 0 || !strings.Contains(out, fmt.Sprintf("%d skills", len(assets.SkillNames()))) || !strings.Contains(out, "/kiln-onboard") {
 		t.Fatalf("init (%d):\n%s", code, out)
 	}
@@ -71,35 +71,69 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("doctor (%d): %+v", code, doc.Findings)
 	}
 
-	// a task branch with a standing check that applies
-	r.Write(map[string]string{".kiln/verify/checks.yaml": "- id: css-tokens\n  when: { paths: [\"src/**/*.css\"] }\n  predicate: lint passes\n  blocking: true\n"})
+	// standing check with an executable run command
+	r.Write(map[string]string{".kiln/verify/checks.yaml": "- id: css-tokens\n  when: { paths: [\"src/**/*.css\"] }\n  run: grep -q dark src/theme.css\n  predicate: dark token exists\n  blocking: true\n"})
 	r.Git("add", "-A")
 	r.Git("commit", "-q", "-m", "🔧 chore: add a check")
-	r.Git("checkout", "-q", "-b", "kiln/42-dark-mode")
-	sha := r.Commit("✨ feat: toggle", map[string]string{"src/theme.css": "dark"})
 
-	out, code = kiln(t, r.Dir, "checks", "--base", "main", "--json")
-	if code != 0 || !strings.Contains(out, `"css-tokens"`) || !strings.Contains(out, `"src/theme.css"`) {
-		t.Fatalf("checks (%d):\n%s", code, out)
+	// kiln start creates an isolated worktree
+	out, code = kiln(t, r.Dir, "start", "dark-mode", "--no-fetch", "--base", "main", "--json")
+	var started struct {
+		Branch   string `json:"branch"`
+		Worktree string `json:"worktree"`
+		Existed  bool   `json:"existed"`
+	}
+	if err := json.Unmarshal([]byte(out), &started); err != nil || code != 0 || started.Branch != "kiln/dark-mode" || started.Existed {
+		t.Fatalf("start (%d): %+v\n%s", code, started, out)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(started.Worktree)) })
+
+	// running kiln start again is idempotent and returns existed: true
+	out, code = kiln(t, r.Dir, "start", "dark-mode", "--no-fetch", "--base", "main", "--json")
+	if code != 0 || !strings.Contains(out, `"existed": true`) {
+		t.Fatalf("second start (%d):\n%s", code, out)
 	}
 
-	_, code = kiln(t, r.Dir, "verdict")
-	if code != 1 {
-		t.Fatalf("verdict with no journal should be an error (1), got %d", code)
+	// commit inside the worktree
+	wt := gittest.Repo{T: t, Dir: started.Worktree}
+	wt.Commit("✨ feat: toggle", map[string]string{"src/theme.css": "dark"})
+
+	out, code = kiln(t, started.Worktree, "checks", "--base", "main", "--run", "--json")
+	if code != 0 || !strings.Contains(out, `"css-tokens"`) || !strings.Contains(out, `"passed": true`) {
+		t.Fatalf("checks --run (%d):\n%s", code, out)
 	}
-	r.Commit("📝 docs(kiln): log verify", map[string]string{".kiln/memory/tasks/42-dark-mode.md": "---\nissue: 42\n---\n## Journal\n" +
-		"| 2026-10-28 10:00 | kiln-verify | 2 predicates | " + sha[:7] + " | VERIFIED |\n"})
-	out, code = kiln(t, r.Dir, "verdict", "--only", "verify")
+
+	_, code = kiln(t, started.Worktree, "verdict", "--base", "main")
+	if code != 3 {
+		t.Fatalf("verdict with no attestation should exit 3, got %d", code)
+	}
+	out, code = kiln(t, started.Worktree, "attest", "verify", "VERIFIED", "--base", "main", "--note", "2 predicates")
+	if code != 0 || !strings.Contains(out, "VERIFIED") {
+		t.Fatalf("attest verify (%d):\n%s", code, out)
+	}
+	out, code = kiln(t, started.Worktree, "verdict", "--base", "main", "--only", "verify")
 	if code != 0 || !strings.Contains(out, "fresh") {
 		t.Fatalf("verdict --only verify (%d):\n%s", code, out)
 	}
-	_, code = kiln(t, r.Dir, "verdict")
+	_, code = kiln(t, started.Worktree, "verdict", "--base", "main")
 	if code != 3 {
-		t.Fatalf("verdict without a review should exit 3, got %d", code)
+		t.Fatalf("verdict without review should exit 3, got %d", code)
+	}
+	out, code = kiln(t, started.Worktree, "attest", "review", "PASS", "--base", "main", "--note", "self")
+	if code != 0 || !strings.Contains(out, "PASS") {
+		t.Fatalf("attest review (%d):\n%s", code, out)
+	}
+	out, code = kiln(t, started.Worktree, "verdict", "--base", "main")
+	if code != 0 || !strings.Contains(out, "fresh") {
+		t.Fatalf("full verdict (%d):\n%s", code, out)
 	}
 
-	r.Git("checkout", "-q", "main")
-	r.Git("merge", "-q", "--squash", "kiln/42-dark-mode")
+	out, code = kiln(t, r.Dir, "status", "--no-github", "--json")
+	if code != 0 || !strings.Contains(out, `"kiln/dark-mode"`) {
+		t.Fatalf("status (%d):\n%s", code, out)
+	}
+
+	r.Git("merge", "-q", "--squash", "kiln/dark-mode")
 	r.Git("commit", "-q", "-m", "✨ feat: add dark mode to settings (#42)")
 	out, code = kiln(t, r.Dir, "release", "plan", "--ref", "main", "--json")
 	var plan struct{ Version, Rule string }
@@ -123,11 +157,10 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"version"}, 0},
 		{[]string{"--bogus"}, 2},
 		{[]string{"nope"}, 2},
-		{[]string{"move", "42"}, 2},
-		{[]string{"move", "x", "ready"}, 2},
-		{[]string{"move", "42", "done"}, 2},
-		{[]string{"move", "42", "blocked"}, 2},
-		{[]string{"verdict"}, 2},                          // main isn't a kiln/<n> branch
+		{[]string{"attest", "verify"}, 2},
+		{[]string{"attest", "verify", "PASS"}, 2},
+		{[]string{"attest", "bogus", "PASS"}, 2},
+		{[]string{"verdict"}, 3},                          // no attestation yet
 		{[]string{"update"}, 1},                           // not installed
 		{[]string{"release", "plan", "--ref", "main"}, 3}, // nothing since v0.1.0
 	}

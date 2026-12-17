@@ -13,8 +13,8 @@ var doctorNoGitHub bool
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
 	Short: "Check that kiln is set up correctly",
-	Long: `Check that kiln is set up correctly: git, the GitHub remote, gh auth, labels,
-the config, installed skills against kiln.lock, agent links, the worktree folder,
+	Long: `Check that kiln is set up correctly: git, the GitHub remote, gh auth, config,
+PROJECT.md, installed skills against kiln.lock, agent links, the worktree folder,
 standing checks, and whether the verify driver has fallen behind the code.
 
 Exits 3 when something needs fixing. Warnings don't change the exit code.`,

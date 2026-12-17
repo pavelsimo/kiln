@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -8,29 +9,32 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/pavelsimo/kiln/internal/checks"
-	"github.com/pavelsimo/kiln/internal/gitx"
 )
 
 var checksFlags struct {
-	base   string
-	labels string
+	base string
+	run  bool
 }
 
 type checksReport struct {
 	Base    string         `json:"base"`
 	Changed []string       `json:"changed"`
 	Checks  []checks.Match `json:"checks"`
+	Ran     bool           `json:"ran"`
+	Passed  bool           `json:"passed"`
 }
 
 var checksCmd = &cobra.Command{
 	Use:   "checks",
-	Short: "List the standing checks that apply to this branch",
-	Long: `List the standing checks in .kiln/verify/checks.yaml that apply to this branch,
-by matching their path globs against git diff --name-only <base>...HEAD and their
-labels against the issue's labels.`,
+	Short: "List or run the standing checks that apply to this branch",
+	Long: `Match standing checks in .kiln/verify/checks.yaml against files changed on this
+branch (git diff --name-only <base>...HEAD).
+
+Pass --run to execute every matching check that defines a run command. Exits 3 if
+any blocking check fails.`,
 	Example: `  kiln checks
-  kiln checks --base origin/main --json
-  kiln checks --labels type:feature,size:M`,
+  kiln checks --run
+  kiln checks --base origin/main --run --json`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		e, err := setup(cmd, false)
@@ -45,26 +49,23 @@ labels against the issue's labels.`,
 		if err != nil {
 			return err
 		}
-		labels := splitList(checksFlags.labels)
 		cs, err := checks.Load(filepath.Join(e.root, e.cfg.Verify.Dir))
 		if err != nil {
 			return err
 		}
-		if checksFlags.labels == "" && needsLabels(cs) {
-			if n, ok := gitx.BranchIssue(e.git.CurrentBranch(e.ctx)); ok {
-				if is, err := e.gh.Issue(e.ctx, n); err == nil {
-					labels = is.LabelNames()
-				}
-			}
+		matched := checks.Apply(cs, changed)
+		passed := true
+		if checksFlags.run {
+			passed = checks.Execute(e.ctx, e.run, e.root, matched)
 		}
-		rep := checksReport{Base: base, Changed: changed, Checks: checks.Apply(cs, changed, labels)}
+		rep := checksReport{Base: base, Changed: changed, Checks: matched, Ran: checksFlags.run, Passed: passed}
 		if rep.Changed == nil {
 			rep.Changed = []string{}
 		}
 		if rep.Checks == nil {
 			rep.Checks = []checks.Match{}
 		}
-		return e.out(rep, func() {
+		if err := e.out(rep, func() {
 			u := e.ui
 			u.Println(u.Dim(fmt.Sprintf("%d files changed since %s · %d of %d standing checks apply", len(changed), base, len(rep.Checks), len(cs))))
 			for _, m := range rep.Checks {
@@ -72,32 +73,36 @@ labels against the issue's labels.`,
 				if m.Blocking {
 					tag = "blocking"
 				}
-				u.Println(fmt.Sprintf("%s  %s  %s", u.Bold(m.ID), u.Dim(tag), m.Predicate))
+				desc := m.Predicate
+				if desc == "" {
+					desc = m.Run
+				}
+				if m.Result != nil && m.Result.Ran {
+					if m.Result.Passed {
+						u.OK("%s  %s  %s", u.Bold(m.ID), u.Dim(tag), desc)
+					} else {
+						u.Fail("%s  %s  exit %d · %s", u.Bold(m.ID), u.Dim(tag), m.Result.ExitCode, desc)
+						if m.Result.Output != "" {
+							for _, l := range strings.Split(m.Result.Output, "\n") {
+								u.Note("%s", l)
+							}
+						}
+					}
+				} else {
+					u.Println(fmt.Sprintf("%s  %s  %s", u.Bold(m.ID), u.Dim(tag), desc))
+				}
 				if len(m.Matched) > 0 {
 					u.Note("matched %s", strings.Join(first(m.Matched, 3), ", "))
 				}
 			}
-		})
+		}); err != nil {
+			return err
+		}
+		if checksFlags.run && !passed {
+			return no(errors.New(""))
+		}
+		return nil
 	},
-}
-
-func needsLabels(cs []checks.Check) bool {
-	for _, c := range cs {
-		if len(c.When.Labels) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func splitList(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 func first(xs []string, n int) []string {
@@ -110,6 +115,6 @@ func first(xs []string, n int) []string {
 func init() {
 	f := checksCmd.Flags()
 	f.StringVar(&checksFlags.base, "base", "", "compare against this ref (default: origin/<default branch>)")
-	f.StringVar(&checksFlags.labels, "labels", "", "issue labels to match, comma separated (default: read from the branch's issue)")
+	f.BoolVar(&checksFlags.run, "run", false, "execute every matching check that defines a run command")
 	rootCmd.AddCommand(checksCmd)
 }

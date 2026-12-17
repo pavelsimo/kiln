@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/pavelsimo/kiln/internal/attest"
 	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/gittest"
 	"github.com/pavelsimo/kiln/internal/gitx"
@@ -14,8 +15,8 @@ import (
 func prJSON(t *testing.T, mut func(m map[string]any)) string {
 	m := map[string]any{
 		"number": 57, "title": "✨ feat: add dark mode to settings", "state": "OPEN", "isDraft": false,
-		"mergeable": "MERGEABLE", "reviewDecision": "", "headRefName": "kiln/42-dark-mode",
-		"headRefOid": "", "baseRefName": "main", "body": "## Why\n...\nCloses #42\n",
+		"mergeable": "MERGEABLE", "reviewDecision": "", "headRefName": "kiln/dark-mode",
+		"headRefOid": "", "baseRefName": "main", "body": "## Why\nSettings had no dark mode.\n",
 		"statusCheckRollup": []map[string]any{
 			{"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"},
 			{"__typename": "StatusContext", "context": "deploy/preview", "state": "SUCCESS"},
@@ -31,22 +32,26 @@ func prJSON(t *testing.T, mut func(m map[string]any)) string {
 
 const threads = `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":true}]}}}}}`
 
-func setup(t *testing.T, mut func(m map[string]any), journal bool) Report {
+func setup(t *testing.T, mut func(m map[string]any), attested bool) Report {
 	r := gittest.New(t)
-	r.Git("checkout", "-q", "-b", "kiln/42-dark-mode")
+	r.Git("checkout", "-q", "-b", "kiln/dark-mode")
 	sha := r.Commit("✨ feat: toggle", map[string]string{"a.css": "x"})
-	if journal {
-		sha = r.Commit("📝 log", map[string]string{".kiln/memory/tasks/42-dark-mode.md": "## Journal\n" +
-			"| 2026-10-27 14:37 | kiln-verify | p | " + sha + " | VERIFIED |\n" +
-			"| 2026-10-27 14:40 | kiln-review | r | " + sha + " | PASS |\n"})
-	}
-	// origin/main is what ready compares against
 	r.Git("update-ref", "refs/remotes/origin/main", "main")
+	g := gitx.New(run.Exec{}, r.Dir)
+	if attested {
+		ctx := context.Background()
+		if _, err := attest.Write(ctx, g, attest.KindVerify, attest.Verified, sha, "origin/main", ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := attest.Write(ctx, g, attest.KindReview, attest.Pass, sha, "origin/main", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fake := &run.Fake{Responses: map[string]run.Response{
 		"gh pr view 57 *":  {Out: prJSON(t, func(m map[string]any) { m["headRefOid"] = sha; mut(m) })},
 		"gh api graphql *": {Out: threads},
 	}}
-	rep, err := Check(context.Background(), ghx.New(fake, r.Dir), gitx.New(run.Exec{}, r.Dir), Options{PR: 57, Repo: "acme/app"})
+	rep, err := Check(context.Background(), ghx.New(fake, r.Dir), g, Options{PR: 57, Repo: "acme/app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +68,10 @@ func failing(rep Report) []string {
 	return out
 }
 
-func TestReady(t *testing.T) {
+func TestReadyWithoutIssue(t *testing.T) {
 	rep := setup(t, func(map[string]any) {}, true)
-	if !rep.Ready || rep.Issue != 42 {
-		t.Fatalf("want ready, failing: %v %+v", failing(rep), rep.Checks)
+	if !rep.Ready || rep.Issue != 0 {
+		t.Fatalf("want ready without issue, failing: %v %+v", failing(rep), rep.Checks)
 	}
 }
 
@@ -75,14 +80,13 @@ func TestNotReady(t *testing.T) {
 		m["isDraft"] = true
 		m["mergeable"] = "CONFLICTING"
 		m["reviewDecision"] = "CHANGES_REQUESTED"
-		m["body"] = "no link"
 		m["statusCheckRollup"] = []map[string]any{
 			{"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE"},
 			{"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS"},
 		}
 	}, false)
 	got := failing(rep)
-	want := []string{"open", "conflicts", "ci", "review", "closes", "verdict"}
+	want := []string{"open", "conflicts", "ci", "review", "verdict"}
 	if rep.Ready || len(got) != len(want) {
 		t.Fatalf("failing = %v, want %v", got, want)
 	}

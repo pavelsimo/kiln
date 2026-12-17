@@ -11,7 +11,7 @@ import (
 //go:embed all:skills all:templates
 var files embed.FS
 
-// Skills is the skills tree, rooted so that "kiln-issue/SKILL.md" is a valid path.
+// Skills is the skills tree, rooted so that "kiln-verify/SKILL.md" is a valid path.
 func Skills() fs.FS {
 	sub, err := fs.Sub(files, "skills")
 	if err != nil {

@@ -5,15 +5,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/pavelsimo/kiln/internal/gitx"
 	"github.com/pavelsimo/kiln/internal/install"
 )
 
 var initFlags struct {
-	agents   string
-	noGitHub bool
-	force    bool
-	dryRun   bool
+	agents string
+	force  bool
+	dryRun bool
 }
 
 var initCmd = &cobra.Command{
@@ -21,16 +19,16 @@ var initCmd = &cobra.Command{
 	Short: "Install kiln into this repo",
 	Long: `Install kiln into this repo.
 
-Writes .kiln/ (skills, config.yaml, kiln.lock, memory and verify skeletons), links
-each skill into .claude/skills, .agents/skills and .cursor/skills, adds a pointer
-block to AGENTS.md and CLAUDE.md, creates 14 labels, and writes an issue template,
-a PR template and a CI workflow.
+Writes .kiln/ (skills, config.yaml, kiln.lock, PROJECT.md and verify skeletons),
+links each skill into .claude/skills, .agents/skills and .cursor/skills, adds a
+pointer block to AGENTS.md and CLAUDE.md, and writes a PR template and CI workflow
+if they don't already exist.
 
-Safe to re-run. Existing files are left alone. --force replaces skills and GitHub
-templates, but never your config, memory or verify files.`,
+Safe to re-run. Works offline and touches no GitHub labels. --force replaces skills
+and GitHub templates, but never your config, PROJECT.md or verify files.`,
 	Example: `  kiln init
   kiln init --agents claude,codex
-  kiln init --no-github --dry-run`,
+  kiln init --dry-run`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		e, err := setup(cmd, false)
@@ -45,16 +43,6 @@ templates, but never your config, memory or verify files.`,
 				}
 			}
 		}
-		login := ""
-		if !initFlags.noGitHub {
-			if _, _, ok := gitx.ParseGitHubRemote(e.git.RemoteURL(e.ctx, "origin")); !ok {
-				return usage("no GitHub remote named origin; add one, or pass --no-github")
-			}
-			if login, err = e.gh.Login(e.ctx); err != nil {
-				return err
-			}
-			opts.GH = e.gh
-		}
 		rep, err := install.Init(e.ctx, opts)
 		if err != nil {
 			return err
@@ -64,22 +52,12 @@ templates, but never your config, memory or verify files.`,
 			if rep.DryRun {
 				u.Println(u.Dim("dry run: nothing was written"))
 			}
-			if login != "" {
-				u.OK("git repo · gh authenticated as %s", login)
-			} else {
-				u.OK("git repo · GitHub skipped")
-			}
-			u.OK(".kiln/ written · %d skills · config.yaml · kiln.lock %s", rep.Skills, u.Dim(summary(rep)))
+			u.OK(".kiln/ written · %d skills · config.yaml · PROJECT.md %s", rep.Skills, u.Dim(summary(rep)))
 			dirs := make([]string, 0, len(rep.Agents))
 			for _, a := range rep.Agents {
 				dirs = append(dirs, install.AgentDirs[a])
 			}
 			u.OK("linked → %s", strings.Join(dirs, "  "))
-			if rep.Labels > 0 {
-				u.OK("%d labels · issue + PR templates · ci.yml", rep.Labels)
-			} else {
-				u.OK("issue + PR templates · ci.yml")
-			}
 			for _, a := range rep.Actions {
 				if a.Kind == "skip" && a.Detail != "exists" {
 					u.Warn("%s: %s", a.Path, a.Detail)
@@ -110,7 +88,6 @@ func summary(rep install.Report) string {
 func init() {
 	f := initCmd.Flags()
 	f.StringVar(&initFlags.agents, "agents", "", "agents to link, comma separated: claude,codex,cursor (default: detect)")
-	f.BoolVar(&initFlags.noGitHub, "no-github", false, "skip gh auth and label creation (files are still written)")
 	f.BoolVarP(&initFlags.force, "force", "f", false, "replace existing skills and GitHub templates")
 	f.BoolVarP(&initFlags.dryRun, "dry-run", "n", false, "show what would change without writing anything")
 	rootCmd.AddCommand(initCmd)

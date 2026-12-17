@@ -1,14 +1,18 @@
-// Package checks matches standing checks in .kiln/verify/checks.yaml against a branch's changes.
+// Package checks matches and runs standing checks from .kiln/verify/checks.yaml.
 package checks
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
+	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"gopkg.in/yaml.v3"
+
+	"github.com/pavelsimo/kiln/internal/run"
 )
 
 // File is the standing checks file, relative to the verify dir.
@@ -18,12 +22,12 @@ const File = "checks.yaml"
 type Check struct {
 	ID   string `yaml:"id" json:"id"`
 	When struct {
-		Paths  []string `yaml:"paths" json:"paths,omitempty"`
-		Labels []string `yaml:"labels" json:"labels,omitempty"`
+		Paths []string `yaml:"paths" json:"paths,omitempty"`
 	} `yaml:"when" json:"when"`
-	Predicate string `yaml:"predicate" json:"predicate"`
+	Run       string `yaml:"run,omitempty" json:"run,omitempty"`
+	Predicate string `yaml:"predicate,omitempty" json:"predicate,omitempty"`
 	Blocking  bool   `yaml:"blocking" json:"blocking"`
-	From      string `yaml:"from" json:"from,omitempty"`
+	From      string `yaml:"from,omitempty" json:"from,omitempty"`
 }
 
 // Load reads checks.yaml from the verify dir. A missing file means no checks.
@@ -48,6 +52,9 @@ func Load(verifyDir string) ([]Check, error) {
 			return nil, fmt.Errorf("%s: duplicate id %q", File, c.ID)
 		}
 		seen[c.ID] = true
+		if strings.TrimSpace(c.Run) == "" && strings.TrimSpace(c.Predicate) == "" {
+			return nil, fmt.Errorf("%s: %s: needs a run command or a predicate", File, c.ID)
+		}
 		for _, p := range c.When.Paths {
 			if !doublestar.ValidatePattern(p) {
 				return nil, fmt.Errorf("%s: %s: bad glob %q", File, c.ID, p)
@@ -57,16 +64,24 @@ func Load(verifyDir string) ([]Check, error) {
 	return cs, nil
 }
 
-// Match is a check that applies, with the files that triggered it.
+// Result is the outcome of executing a check's Run command.
+type Result struct {
+	Ran      bool   `json:"ran"`
+	Passed   bool   `json:"passed"`
+	ExitCode int    `json:"exit_code"`
+	Output   string `json:"output,omitempty"`
+}
+
+// Match is a check that applies, with the files that triggered it and optional run outcome.
 type Match struct {
 	Check
 	Matched []string `json:"matched"`
+	Result  *Result  `json:"result,omitempty"`
 }
 
-// Apply returns the checks that apply to changed files and issue labels.
-// A check with paths needs at least one matching file; a check with labels needs one
-// matching label; a check with neither always applies.
-func Apply(cs []Check, changed, labels []string) []Match {
+// Apply returns the checks that apply to changed files.
+// A check with paths needs at least one matching file; a check with no paths always applies.
+func Apply(cs []Check, changed []string) []Match {
 	var out []Match
 	for _, c := range cs {
 		var hit []string
@@ -83,13 +98,47 @@ func Apply(cs []Check, changed, labels []string) []Match {
 				continue
 			}
 		}
-		if len(c.When.Labels) > 0 && !slices.ContainsFunc(c.When.Labels, func(l string) bool { return slices.Contains(labels, l) }) {
-			continue
-		}
 		if hit == nil {
 			hit = []string{}
 		}
 		out = append(out, Match{Check: c, Matched: hit})
 	}
 	return out
+}
+
+// Execute runs every matching check that defines a Run command, populating each match's Result.
+// Returns false if any blocking check failed.
+func Execute(ctx context.Context, r run.Runner, dir string, matches []Match) bool {
+	ok := true
+	for i := range matches {
+		cmd := strings.TrimSpace(matches[i].Run)
+		if cmd == "" {
+			matches[i].Result = &Result{Ran: false}
+			continue
+		}
+		out, err := r.Run(ctx, dir, nil, "sh", "-c", cmd)
+		res := &Result{Ran: true, Passed: err == nil}
+		var combined []string
+		if s := strings.TrimSpace(string(out)); s != "" {
+			combined = append(combined, s)
+		}
+		if err != nil {
+			res.ExitCode = 1
+			var re *run.Error
+			if errors.As(err, &re) {
+				res.ExitCode = re.ExitCode
+				if s := strings.TrimSpace(re.Stderr); s != "" {
+					combined = append(combined, s)
+				}
+			} else {
+				combined = append(combined, err.Error())
+			}
+			if matches[i].Blocking {
+				ok = false
+			}
+		}
+		res.Output = strings.Join(combined, "\n")
+		matches[i].Result = res
+	}
+	return ok
 }

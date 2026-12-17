@@ -42,7 +42,7 @@ type Options struct {
 
 var closesRe = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b`)
 
-// ClosesIssue returns the first issue a PR body closes.
+// ClosesIssue returns the first issue a PR body closes, if any.
 func ClosesIssue(body string) (int, bool) {
 	m := closesRe.FindStringSubmatch(body)
 	if m == nil {
@@ -53,13 +53,27 @@ func ClosesIssue(body string) (int, bool) {
 }
 
 // Check gathers every merge condition. It never stops at the first failure, so the
-// report lists everything that's left.
+// report lists everything that is left.
 func Check(ctx context.Context, gh *ghx.GH, g *gitx.Git, opts Options) (Report, error) {
 	pr, err := gh.PR(ctx, opts.PR)
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{PR: pr.Number, Title: pr.Title, Branch: pr.HeadRefName, Head: pr.HeadRefOid, Housekeeping: gitx.IsHousekeepingBranch(pr.HeadRefName)}
+	rep := Report{
+		PR:           pr.Number,
+		Title:        pr.Title,
+		Branch:       pr.HeadRefName,
+		Head:         pr.HeadRefOid,
+		Housekeeping: gitx.IsHousekeepingBranch(pr.HeadRefName),
+	}
+	if issue, ok := ClosesIssue(pr.Body); ok {
+		rep.Issue = issue
+	} else if len(pr.ClosingIssuesReferences) > 0 {
+		rep.Issue = pr.ClosingIssuesReferences[0].Number
+	} else if issue, ok := gitx.BranchIssue(pr.HeadRefName); ok {
+		rep.Issue = issue
+	}
+
 	add := func(name string, ok bool, detail string) {
 		rep.Checks = append(rep.Checks, Item{Name: name, OK: ok, Detail: detail})
 	}
@@ -120,20 +134,7 @@ func Check(ctx context.Context, gh *ghx.GH, g *gitx.Git, opts Options) (Report, 
 	if rep.Housekeeping {
 		add("verdict", true, "housekeeping PR ("+pr.HeadRefName+"): CI is the gate")
 	} else {
-		issue, ok := ClosesIssue(pr.Body)
-		if !ok && len(pr.ClosingIssuesReferences) > 0 {
-			issue, ok = pr.ClosingIssuesReferences[0].Number, true
-		}
-		if !ok {
-			issue, ok = gitx.BranchIssue(pr.HeadRefName)
-			add("closes", false, "PR body has no Closes #N")
-		} else {
-			add("closes", true, fmt.Sprintf("closes #%d", issue))
-		}
-		rep.Issue = issue
 		switch {
-		case !ok:
-			add("verdict", false, "can't tell which issue this PR is for")
 		case !g.RefExists(ctx, pr.HeadRefOid):
 			if _, err := g.Run(ctx, "fetch", "--quiet", "origin", pr.HeadRefName); err != nil || !g.RefExists(ctx, pr.HeadRefOid) {
 				add("verdict", false, "head "+gitx.Short(pr.HeadRefOid)+" isn't available locally (git fetch)")
@@ -142,7 +143,9 @@ func Check(ctx context.Context, gh *ghx.GH, g *gitx.Git, opts Options) (Report, 
 			fallthrough
 		default:
 			v, err := verdict.Check(ctx, g, verdict.Options{
-				Issue: issue, Rev: pr.HeadRefOid, Base: "origin/" + pr.BaseRefName, AcceptInconclusive: opts.AcceptInconclusive,
+				Rev:                pr.HeadRefOid,
+				Base:               "origin/" + pr.BaseRefName,
+				AcceptInconclusive: opts.AcceptInconclusive,
 			})
 			if err != nil {
 				add("verdict", false, err.Error())
@@ -165,7 +168,7 @@ func Check(ctx context.Context, gh *ghx.GH, g *gitx.Git, opts Options) (Report, 
 }
 
 func verdictDetail(v verdict.Report) string {
-	parts := []string{}
+	var parts []string
 	if v.Verify != nil {
 		parts = append(parts, fmt.Sprintf("%s on %s (%s)", v.Verify.Result, gitx.Short(v.Verify.SHA), v.Verify.How))
 	}

@@ -12,10 +12,4 @@
 
 ## Verification
 
-<!-- Each predicate with its verdict and evidence step, the commands that ran, and the review verdict. -->
-
-## Kiln
-
-playbook · size · .kiln/memory/tasks/
-
-Closes #
+<!-- Commands run, real-surface proof, and review result. -->

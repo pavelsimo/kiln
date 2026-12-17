@@ -61,94 +61,19 @@ func (g *GH) Repo(ctx context.Context) (Repo, error) {
 	return r, err
 }
 
-// Label is a repository label.
-type Label struct {
-	Name        string `json:"name"`
-	Color       string `json:"color"`
-	Description string `json:"description"`
-}
-
-// Labels lists repository labels.
-func (g *GH) Labels(ctx context.Context) ([]Label, error) {
-	var ls []Label
-	err := g.json(ctx, &ls, "label", "list", "--limit", "500", "--json", "name,color,description")
-	return ls, err
-}
-
-// CreateLabel creates or updates a label.
-func (g *GH) CreateLabel(ctx context.Context, l Label) error {
-	_, err := g.Run(ctx, "label", "create", l.Name, "--color", l.Color, "--description", l.Description, "--force")
-	return err
-}
-
-// Issue is the subset of issue fields kiln reads.
+// Issue is the subset of issue fields kiln reads when starting from an issue number.
 type Issue struct {
-	Number int     `json:"number"`
-	Title  string  `json:"title"`
-	State  string  `json:"state"`
-	Labels []Label `json:"labels"`
-	URL    string  `json:"url"`
-}
-
-// LabelNames returns the issue's label names.
-func (i Issue) LabelNames() []string {
-	out := make([]string, 0, len(i.Labels))
-	for _, l := range i.Labels {
-		out = append(out, l.Name)
-	}
-	return out
-}
-
-// OpenIssues lists open issues.
-func (g *GH) OpenIssues(ctx context.Context) ([]Issue, error) {
-	var is []Issue
-	err := g.json(ctx, &is, "issue", "list", "--state", "open", "--limit", "500", "--json", "number,title,state,labels,url")
-	return is, err
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	State  string `json:"state"`
+	URL    string `json:"url"`
 }
 
 // Issue fetches one issue.
 func (g *GH) Issue(ctx context.Context, n int) (Issue, error) {
 	var i Issue
-	err := g.json(ctx, &i, "issue", "view", strconv.Itoa(n), "--json", "number,title,state,labels,url")
+	err := g.json(ctx, &i, "issue", "view", strconv.Itoa(n), "--json", "number,title,state,url")
 	return i, err
-}
-
-// Comment is an issue comment.
-type Comment struct {
-	Body      string `json:"body"`
-	CreatedAt string `json:"createdAt"`
-}
-
-// IssueComments lists an issue's comments, oldest first.
-func (g *GH) IssueComments(ctx context.Context, n int) ([]Comment, error) {
-	var v struct {
-		Comments []Comment `json:"comments"`
-	}
-	err := g.json(ctx, &v, "issue", "view", strconv.Itoa(n), "--json", "comments")
-	return v.Comments, err
-}
-
-// EditLabels adds and removes labels on an issue.
-func (g *GH) EditLabels(ctx context.Context, n int, add, remove []string) error {
-	args := make([]string, 0, 3+2*len(add)+2*len(remove))
-	args = append(args, "issue", "edit", strconv.Itoa(n))
-	for _, a := range add {
-		args = append(args, "--add-label", a)
-	}
-	for _, r := range remove {
-		args = append(args, "--remove-label", r)
-	}
-	if len(add)+len(remove) == 0 {
-		return nil
-	}
-	_, err := g.Run(ctx, args...)
-	return err
-}
-
-// CommentIssue posts a comment on an issue.
-func (g *GH) CommentIssue(ctx context.Context, n int, body string) error {
-	_, err := g.Run(ctx, "issue", "comment", strconv.Itoa(n), "--body", body)
-	return err
 }
 
 // Check is one entry of a PR's statusCheckRollup (a CheckRun or a StatusContext).

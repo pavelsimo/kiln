@@ -1,196 +1,157 @@
-// Package status builds the factory floor: what's in flight and what's waiting on you.
+// Package status summarizes active worktrees and open PRs.
 package status
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/pavelsimo/kiln/internal/config"
 	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/gitx"
-	"github.com/pavelsimo/kiln/internal/journal"
-	"github.com/pavelsimo/kiln/internal/state"
 )
 
-// PRInfo summarizes a task's pull request.
+// PRInfo summarizes a pull request.
 type PRInfo struct {
 	Number    int              `json:"number"`
+	Title     string           `json:"title"`
 	Checks    ghx.CheckSummary `json:"checks"`
 	Mergeable string           `json:"mergeable"`
 	Review    string           `json:"review_decision,omitempty"`
+	Draft     bool             `json:"draft,omitempty"`
 }
 
-// Task is one issue on the floor.
-type Task struct {
-	Issue    int     `json:"issue"`
+// Item is one active branch, worktree, or open PR.
+type Item struct {
+	Branch   string  `json:"branch"`
 	Title    string  `json:"title"`
-	Size     string  `json:"size"`
-	Type     string  `json:"type"`
-	State    string  `json:"state"`
-	Stage    string  `json:"stage"`
-	PR       *PRInfo `json:"pr"`
 	Worktree string  `json:"worktree,omitempty"`
-	Waiting  string  `json:"waiting"` // "", "plan" or "merge"
+	PR       *PRInfo `json:"pr,omitempty"`
+	Waiting  string  `json:"waiting,omitempty"` // "" or "merge"
 	Next     string  `json:"next"`
 }
 
-// Backlog counts issues that haven't started.
-type Backlog struct {
-	Ready       int   `json:"ready"`
-	NeedsTriage int   `json:"needs_triage"`
-	Blocked     []int `json:"blocked"`
-}
-
-// Floor is the full status report.
-type Floor struct {
+// Report is the full status view.
+type Report struct {
 	Repo        string   `json:"repo"`
 	Autonomy    string   `json:"autonomy"`
 	MaxInFlight int      `json:"max_in_flight"`
-	InFlight    []Task   `json:"in_flight"`
-	Backlog     Backlog  `json:"backlog"`
-	RetroQueue  int      `json:"retro_queue"`
-	LastRetro   string   `json:"last_retro"`
-	Stale       []string `json:"stale_worktrees"`
+	Work        []Item   `json:"work"`
+	Stale       []string `json:"stale_worktrees,omitempty"`
 }
 
-// WaitingOnYou counts tasks stopped at a gate.
-func (f Floor) WaitingOnYou() int {
+// WaitingOnYou counts items waiting for human approval.
+func (r Report) WaitingOnYou() int {
 	n := 0
-	for _, t := range f.InFlight {
-		if t.Waiting != "" {
+	for _, it := range r.Work {
+		if it.Waiting != "" {
 			n++
 		}
 	}
 	return n
 }
 
-func labelValue(labels []string, prefix string) string {
-	for _, l := range labels {
-		if v, ok := strings.CutPrefix(l, prefix); ok {
-			return v
+// Build reads open PRs and git worktrees. Works even without GitHub if gh is nil.
+func Build(ctx context.Context, gh *ghx.GH, g *gitx.Git, root, repo string, cfg config.Config) (Report, error) {
+	rep := Report{
+		Repo:        repo,
+		Autonomy:    cfg.Autonomy,
+		MaxInFlight: cfg.Worktrees.MaxInFlight,
+		Work:        []Item{},
+	}
+	var prs []ghx.PR
+	if gh != nil {
+		var err error
+		if prs, err = gh.OpenPRs(ctx); err != nil {
+			return rep, err
 		}
-	}
-	return ""
-}
-
-// Build reads GitHub, worktrees and journals.
-func Build(ctx context.Context, gh *ghx.GH, g *gitx.Git, root, repo string, cfg config.Config) (Floor, error) {
-	f := Floor{Repo: repo, Autonomy: cfg.Autonomy, MaxInFlight: cfg.Worktrees.MaxInFlight, InFlight: []Task{}, Backlog: Backlog{Blocked: []int{}}}
-	issues, err := gh.OpenIssues(ctx)
-	if err != nil {
-		return f, err
-	}
-	prs, err := gh.OpenPRs(ctx)
-	if err != nil {
-		return f, err
 	}
 	wts, _ := g.Worktrees(ctx)
 
-	prByIssue := map[int]ghx.PR{}
+	byBranch := map[string]*Item{}
 	for _, p := range prs {
-		if n, ok := gitx.BranchIssue(p.HeadRefName); ok {
-			prByIssue[n] = p
+		s := ghx.Summarize(p.StatusCheckRollup)
+		byBranch[p.HeadRefName] = &Item{
+			Branch: p.HeadRefName,
+			Title:  p.Title,
+			PR: &PRInfo{
+				Number:    p.Number,
+				Title:     p.Title,
+				Checks:    s,
+				Mergeable: p.Mergeable,
+				Review:    p.ReviewDecision,
+				Draft:     p.IsDraft,
+			},
 		}
 	}
-	wtByIssue := map[int]string{}
-	for _, w := range wts {
-		if n, ok := gitx.BranchIssue(w.Branch); ok {
-			wtByIssue[n] = relTo(root, w.Path)
-		}
-	}
-
-	for _, is := range issues {
-		labels := is.LabelNames()
-		st, err := state.Current(labels)
-		if err != nil || st == state.None {
-			continue
-		}
-		size := labelValue(labels, "size:")
-		switch st {
-		case state.NeedsTriage:
-			f.Backlog.NeedsTriage++
-			continue
-		case state.Ready:
-			f.Backlog.Ready++
-			continue
-		case state.Blocked:
-			f.Backlog.Blocked = append(f.Backlog.Blocked, is.Number)
-			continue
-		}
-		t := Task{Issue: is.Number, Title: is.Title, Size: size, Type: labelValue(labels, "type:"), State: st, Stage: state.Stage(st), Worktree: wtByIssue[is.Number]}
-		if p, ok := prByIssue[is.Number]; ok {
-			s := ghx.Summarize(p.StatusCheckRollup)
-			t.PR = &PRInfo{Number: p.Number, Checks: s, Mergeable: p.Mergeable, Review: p.ReviewDecision}
-		}
-		classify(&t, cfg)
-		f.InFlight = append(f.InFlight, t)
-	}
-	sort.Slice(f.InFlight, func(i, j int) bool { return f.InFlight[i].Issue < f.InFlight[j].Issue })
-	sort.Ints(f.Backlog.Blocked)
-
-	f.LastRetro, f.RetroQueue = retroQueue(root)
 	for _, w := range wts {
 		if w.IsPrimary {
 			continue
 		}
-		n, isTask := gitx.BranchIssue(w.Branch)
-		if w.Prunable || (isTask && !issueOpen(issues, n)) {
-			f.Stale = append(f.Stale, relTo(root, w.Path))
+		if w.Prunable {
+			rep.Stale = append(rep.Stale, relTo(root, w.Path))
+			continue
+		}
+		if w.Branch == "" {
+			continue
+		}
+		if it, ok := byBranch[w.Branch]; ok {
+			it.Worktree = relTo(root, w.Path)
+			continue
+		}
+		byBranch[w.Branch] = &Item{
+			Branch:   w.Branch,
+			Title:    w.Branch,
+			Worktree: relTo(root, w.Path),
 		}
 	}
-	return f, nil
-}
 
-func issueOpen(issues []ghx.Issue, n int) bool {
-	for _, i := range issues {
-		if i.Number == n {
-			return true
+	for _, it := range byBranch {
+		classify(it, cfg)
+		rep.Work = append(rep.Work, *it)
+	}
+	sort.Slice(rep.Work, func(i, j int) bool {
+		a, b := rep.Work[i], rep.Work[j]
+		if a.Waiting != b.Waiting {
+			return a.Waiting != ""
 		}
-	}
-	return false
+		if (a.PR != nil) != (b.PR != nil) {
+			return a.PR != nil
+		}
+		if a.PR != nil && b.PR != nil {
+			return a.PR.Number < b.PR.Number
+		}
+		return a.Branch < b.Branch
+	})
+	return rep, nil
 }
 
-func classify(t *Task, cfg config.Config) {
-	size := t.Size
-	if size == "" {
-		size = "M"
+func classify(it *Item, cfg config.Config) {
+	if it.PR == nil {
+		it.Next = "continue in " + it.Worktree
+		return
 	}
-	switch t.State {
-	case state.Planned:
-		if cfg.GateActive("plan", size) {
-			t.Waiting, t.Next = "plan", "◆1 approve the plan on #"+strconv.Itoa(t.Issue)
+	prNum := strconv.Itoa(it.PR.Number)
+	switch {
+	case it.PR.Draft:
+		it.Next = "gh pr ready " + prNum
+	case strings.EqualFold(it.PR.Mergeable, "CONFLICTING"):
+		it.Next = "rebase PR #" + prNum
+	case it.PR.Checks.Failing > 0:
+		it.Next = "fix CI on PR #" + prNum
+	case it.PR.Checks.Pending > 0:
+		it.Next = "wait for CI on PR #" + prNum
+	case strings.EqualFold(it.PR.Review, "CHANGES_REQUESTED"):
+		it.Next = "address review on PR #" + prNum
+	default:
+		if cfg.GateActive("merge", "M") {
+			it.Waiting = "merge"
+			it.Next = "kiln ready " + prNum + ", then kiln merge " + prNum
 		} else {
-			t.Next = "kiln-start #" + strconv.Itoa(t.Issue)
+			it.Next = "kiln merge " + prNum
 		}
-	case state.InProgress:
-		t.Next = "kiln-build in " + t.Worktree
-		if t.Worktree == "" {
-			t.Next = "kiln-resume #" + strconv.Itoa(t.Issue)
-		}
-	case state.Review:
-		if t.PR == nil {
-			t.Next = "kiln-pr #" + strconv.Itoa(t.Issue)
-			return
-		}
-		c := t.PR.Checks
-		green := c.Failing == 0 && c.Pending == 0 && strings.EqualFold(t.PR.Mergeable, "MERGEABLE")
-		if green {
-			t.Stage = "ship"
-			if cfg.GateActive("merge", size) {
-				t.Waiting, t.Next = "merge", "◆2 kiln ready "+strconv.Itoa(t.PR.Number)+", then merge"
-			} else {
-				t.Next = "kiln-merge #" + strconv.Itoa(t.PR.Number)
-			}
-			return
-		}
-		t.Next = "kiln-watch #" + strconv.Itoa(t.PR.Number)
 	}
 }
 
@@ -199,37 +160,4 @@ func relTo(root, p string) string {
 		return r
 	}
 	return p
-}
-
-// retroQueue counts retro notes in journals with activity after lessons.md's last_retro.
-func retroQueue(root string) (string, int) {
-	last := "never"
-	var lastT time.Time
-	if b, err := os.ReadFile(filepath.Join(root, ".kiln/memory/lessons.md")); err == nil {
-		if rest, ok := strings.CutPrefix(string(b), "---\n"); ok {
-			if front, _, found := strings.Cut(rest, "\n---"); found {
-				var m struct {
-					LastRetro string `yaml:"last_retro"`
-				}
-				if yaml.Unmarshal([]byte(front), &m) == nil && m.LastRetro != "" {
-					last = m.LastRetro
-				}
-			}
-		}
-	}
-	if t, err := time.Parse("2006-01-02", last); err == nil {
-		lastT = t.Add(24 * time.Hour)
-	}
-	js, err := journal.InDir(root)
-	if err != nil {
-		return last, 0
-	}
-	n := 0
-	for _, j := range js {
-		if t, ok := j.LastActivity(); ok && !lastT.IsZero() && t.Before(lastT) {
-			continue
-		}
-		n += len(j.RetroNotes)
-	}
-	return last, n
 }

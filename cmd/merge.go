@@ -11,7 +11,6 @@ import (
 
 	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/gitx"
-	"github.com/pavelsimo/kiln/internal/state"
 )
 
 var mergeFlags struct {
@@ -35,9 +34,8 @@ var mergeCmd = &cobra.Command{
 	Long: `Squash merge a PR, but only when kiln ready passes, whatever the agent believes.
 
 The merge is pinned to the head commit kiln checked, so a late push can't sneak in.
-Afterwards kiln reads the PR back to confirm it's MERGED, removes kiln:* labels from
-the closed issue, and cleans up: the task's worktree (only if it has no local
-changes), the local branch and the remote branch.
+Afterwards kiln reads the PR back to confirm it's MERGED, and cleans up the task's
+worktree (only if it has no local changes), the local branch and the remote branch.
 
 Exits 3 when kiln ready says no.`,
 	Example: `  kiln merge 57
@@ -83,19 +81,6 @@ Exits 3 when kiln ready says no.`,
 		rep.Merged = true
 		if pr.MergeCommit != nil {
 			rep.MergeSHA = pr.MergeCommit.Oid
-		}
-		if rd.Issue > 0 {
-			if is, err := e.gh.Issue(e.ctx, rd.Issue); err == nil {
-				var remove []string
-				for _, l := range is.LabelNames() {
-					if s, ok := strings.CutPrefix(l, "kiln:"); ok && state.Valid(s) {
-						remove = append(remove, l)
-					}
-				}
-				if err := e.gh.EditLabels(e.ctx, rd.Issue, nil, remove); err == nil && len(remove) > 0 {
-					rep.Cleanup = append(rep.Cleanup, "removed "+strings.Join(remove, ", ")+" from #"+itoa(rd.Issue))
-				}
-			}
 		}
 		if !mergeFlags.noCleanup {
 			rep.Cleanup = append(rep.Cleanup, cleanup(e, pr.HeadRefName)...)
@@ -167,7 +152,7 @@ func cleanup(e *env, branch string) []string {
 
 func init() {
 	f := mergeCmd.Flags()
-	f.BoolVar(&mergeFlags.acceptInconclusive, "accept-inconclusive", false, "merge with an INCONCLUSIVE verify (a human decision at gate 2)")
+	f.BoolVar(&mergeFlags.acceptInconclusive, "accept-inconclusive", false, "merge with an INCONCLUSIVE verify (a human decision)")
 	f.BoolVar(&mergeFlags.noCleanup, "no-cleanup", false, "keep the worktree and branches after merging")
 	f.BoolVarP(&mergeFlags.dryRun, "dry-run", "n", false, "run every check, but don't merge")
 	rootCmd.AddCommand(mergeCmd)

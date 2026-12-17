@@ -1,16 +1,16 @@
-# Standing checks. kiln checks matches them against the files a branch touched,
-# and kiln-verify proves each one that applies, next to the issue's predicates.
-# kiln-onboard seeds this list from your CI; kiln-retro adds checks it graduates
-# from strong lessons, always through a PR.
+# Standing checks. `kiln checks` matches these against files changed on your branch,
+# and `kiln checks --run` executes every matching check that defines a `run` command.
 
 - id: ci-gate
   when: { paths: ["**/*.go", "go.mod", "go.sum", ".golangci.yml"] }
-  predicate: make ci exits 0 (fmt-check, lint, test, build). The tests include TestSkillsMatchCLI, so skills can only name commands and flags the binary has
+  run: make ci
+  predicate: make ci exits 0 (fmt-check, lint, test, build, including TestSkillsMatchCLI)
   blocking: true
-  from: .github/workflows/ci.yml · job Test
+  from: .github/workflows/ci.yml
 
 - id: docs-no-dashes
   when: { paths: ["docs/**", "internal/assets/skills/**", "README.md"] }
-  predicate: grep -rnP '\x{2014}|\x{2013}' docs internal/assets/skills README.md finds nothing
+  run: "! grep -rnIP '\\x{2014}|\\x{2013}' docs internal/assets/skills README.md"
+  predicate: no em-dashes or en-dashes in docs, skills, or README.md
   blocking: true
-  from: .github/workflows/pages.yml · job Build
+  from: .github/workflows/pages.yml

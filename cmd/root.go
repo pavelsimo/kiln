@@ -25,7 +25,7 @@ const (
 	ExitOK    = 0
 	ExitError = 1
 	ExitUsage = 2
-	ExitNo    = 3 // the answer is no: not ready, stale, illegal move, problems found
+	ExitNo    = 3 // the answer is no: not ready, stale, failed check, problems found
 )
 
 // ExitErr carries an exit code out of a command.
@@ -61,13 +61,14 @@ var g globals
 
 var rootCmd = &cobra.Command{
 	Use:   "kiln",
-	Short: "A software factory you install into your repo.",
-	Long: `kiln installs a software factory into your repo: skills your coding agent follows,
-plus exact answers over git and gh that every agent can rely on.
+	Short: "Coding-agent skills backed by a Go CLI that checks git and gh facts.",
+	Long: `kiln installs lean coding-agent skills into your repo and backs them with a Go CLI
+that verifies real facts over git and gh before anything merges.
 
-Setup:   kiln init · kiln update · kiln doctor
-Facts:   kiln status · kiln checks · kiln verdict · kiln ready · kiln release plan
-Writes:  kiln move · kiln merge
+Setup:  kiln init · kiln update · kiln doctor
+Work:   kiln start · kiln status · kiln checks · kiln attest
+Gate:   kiln verdict · kiln ready · kiln merge
+Ship:   kiln release plan
 
 Docs: https://pavelsimo.github.io/kiln`,
 	SilenceUsage:  true,
@@ -125,6 +126,7 @@ func init() {
 type env struct {
 	ctx  context.Context
 	root string
+	run  run.Runner
 	git  *gitx.Git
 	gh   *ghx.GH
 	cfg  config.Config
@@ -163,7 +165,7 @@ func setup(cmd *cobra.Command, needConfig bool) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &env{ctx: cmd.Context(), root: root, git: gitx.New(r, root), gh: ghx.New(r, root), ui: ui.New(g.noColor)}
+	e := &env{ctx: cmd.Context(), root: root, run: r, git: gitx.New(r, root), gh: ghx.New(r, root), ui: ui.New(g.noColor)}
 	cfg, err := config.Load(root)
 	switch {
 	case err == nil:

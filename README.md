@@ -11,6 +11,14 @@ It has two halves. **Six lean skills** supply engineering judgment (data shape f
 
 ## Install
 
+On Windows, you can install kiln with WinGet once Microsoft approves the first submission.
+
+```powershell
+winget install pavelsimo.kiln
+```
+
+You can also install with Homebrew or Go.
+
 ```bash
 brew install pavelsimo/tap/kiln
 # or: go install github.com/pavelsimo/kiln@latest

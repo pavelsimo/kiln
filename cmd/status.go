@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/pavelsimo/kiln/internal/attest"
 	"github.com/pavelsimo/kiln/internal/ghx"
 	"github.com/pavelsimo/kiln/internal/status"
 	"github.com/pavelsimo/kiln/internal/ui"
@@ -16,8 +17,8 @@ var statusNoGitHub bool
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "Show active worktrees, open PRs, and what's ready to merge",
-	Long:  `Show active worktrees, open PRs and their CI checks, and what is waiting on you. Writes nothing, so it's safe anywhere.`,
+	Short: "Show active worktrees, open PRs, attestations, and what's waiting on you",
+	Long:  `Show active worktrees, open PRs, CI checks, local attestations, and what is waiting on you. Writes nothing, so it's safe anywhere.`,
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		e, err := setup(cmd, false)
@@ -43,7 +44,7 @@ var statusCmd = &cobra.Command{
 func printStatus(u *ui.UI, rep status.Report) {
 	head := fmt.Sprintf("KILN · %s · %d active", rep.Repo, len(rep.Work))
 	if w := rep.WaitingOnYou(); w > 0 {
-		head += fmt.Sprintf(" · %d ready to merge", w)
+		head += fmt.Sprintf(" · %d waiting on you", w)
 	}
 	u.Println(u.Ember(head))
 	if len(rep.Work) == 0 {
@@ -60,34 +61,75 @@ func printStatus(u *ui.UI, rep status.Report) {
 			title = string(r[:width-1]) + "…"
 		}
 		pr := "no PR"
-		ci := ""
+		var parts []string
 		if it.PR != nil {
 			pr = fmt.Sprintf("PR #%d", it.PR.Number)
 			c := it.PR.Checks
 			switch {
 			case c.Total == 0:
-				ci = u.Dim("no checks")
+				parts = append(parts, u.Dim("no checks"))
 			case c.Failing > 0:
-				ci = u.Red(fmt.Sprintf("✗ CI %d failing", c.Failing))
+				parts = append(parts, u.Red(fmt.Sprintf("✗ CI %d failing", c.Failing)))
 			case c.Pending > 0:
-				ci = u.Yellow(fmt.Sprintf("● CI %d/%d", c.Passed, c.Total))
+				parts = append(parts, u.Yellow(fmt.Sprintf("● CI %d/%d", c.Passed, c.Total)))
 			default:
-				ci = u.Green("✓ green")
+				parts = append(parts, u.Green("✓ green"))
 			}
 		}
-		cols := []string{ui.Pad(pr, 7), ui.Pad(title, width)}
-		if ci != "" {
-			cols = append(cols, ci)
+		if badge := verdictBadge(u, it.Verdict); badge != "" {
+			parts = append(parts, badge)
 		}
-		if it.Waiting == "merge" {
-			cols = append(cols, "·", u.Ember("ready to merge"))
-		} else if it.Worktree != "" && it.PR == nil {
-			cols = append(cols, u.Dim(it.Worktree))
+		if w := waitingLabel(u, it.Waiting); w != "" {
+			parts = append(parts, w)
+		}
+		if it.Worktree != "" && it.PR == nil {
+			parts = append(parts, u.Dim(it.Worktree))
+		}
+		cols := []string{ui.Pad(pr, 7), ui.Pad(title, width)}
+		if len(parts) > 0 {
+			cols = append(cols, strings.Join(parts, " · "))
 		}
 		u.Println(strings.Join(cols, " "))
 	}
 	if len(rep.Stale) > 0 {
 		u.Println(u.Dim("stale    " + strings.Join(rep.Stale, ", ") + " (git worktree prune)"))
+	}
+}
+
+func verdictBadge(u *ui.UI, v *status.Verdict) string {
+	if v == nil {
+		return ""
+	}
+	switch {
+	case v.Fresh:
+		return u.Green("✓ attested")
+	case v.Verify == attest.Inconclusive && v.Review == attest.Pass:
+		return u.Yellow("! inconclusive")
+	case v.Verify == attest.NotVerified:
+		return u.Red("✗ not verified")
+	case v.Review == attest.Fix:
+		return u.Red("✗ review fix")
+	case v.Verify == status.StateStale || v.Review == status.StateStale:
+		return u.Yellow("● stale")
+	case v.Verify == attest.Verified || v.Verify == attest.Inconclusive:
+		return u.Yellow("● needs review")
+	case v.Verify == "" && v.Review == "":
+		return u.Dim("unverified")
+	default:
+		return u.Yellow("● needs verify")
+	}
+}
+
+func waitingLabel(u *ui.UI, waiting string) string {
+	switch waiting {
+	case status.WaitingMerge:
+		return u.Ember("ready to merge")
+	case status.WaitingInconclusive:
+		return u.Ember("accept inconclusive?")
+	case status.WaitingPR:
+		return u.Ember("ready for PR")
+	default:
+		return ""
 	}
 }
 

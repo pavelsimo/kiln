@@ -129,8 +129,12 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	out, code = kiln(t, r.Dir, "status", "--no-github", "--json")
-	if code != 0 || !strings.Contains(out, `"kiln/dark-mode"`) {
+	if code != 0 || !strings.Contains(out, `"kiln/dark-mode"`) || !strings.Contains(out, `"fresh": true`) || !strings.Contains(out, `"waiting": "pr"`) {
 		t.Fatalf("status (%d):\n%s", code, out)
+	}
+	out, code = kiln(t, r.Dir, "status", "--no-github")
+	if code != 0 || !strings.Contains(out, "1 waiting on you") || !strings.Contains(out, "✓ attested") || !strings.Contains(out, "ready for PR") {
+		t.Fatalf("status human (%d):\n%s", code, out)
 	}
 
 	r.Git("merge", "-q", "--squash", "kiln/dark-mode")

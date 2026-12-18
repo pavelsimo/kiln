@@ -12,4 +12,8 @@
 
 ## Verification
 
-<!-- Commands run, real-surface proof, and review result. -->
+<!-- Commands run and real-surface proof. -->
+
+## Review
+
+<!-- Rigor level (self, independent, adversarial), verdict (PASS), and any findings fixed or left advisory. -->

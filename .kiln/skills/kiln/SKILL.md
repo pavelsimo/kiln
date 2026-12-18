@@ -87,7 +87,7 @@ Finish with the repo's full test, lint, typecheck, and build commands from `.kil
 ### 7. Open a ready PR and take it to green
 
 1. Confirm `kiln verdict --json` exits 0 (`fresh: true`).
-2. Push the branch and open a **ready** (never draft) PR with `gh pr create`: concise `Why`, `What changed`, `Scope`, and `Verification` (summarizing real commands and results). Include `Closes #<n>` if working from an issue.
+2. Push the branch and open a **ready** (never draft) PR with `gh pr create`: concise `Why`, `What changed`, `Scope`, `Verification` (real commands and results), and `Review` (rigor level, `PASS`, and any findings fixed or left advisory). Include `Closes #<n>` if working from an issue.
 3. Run `kiln ready <pr> --json` and fix whatever is failing in fixed order:
    - **Conflicts:** rebase onto `origin/<default>`, rerun tests, `git push --force-with-lease`. Check `kiln verdict` (patch-id survives a clean rebase; if code changed, rerun verify and review).
    - **Review threads:** fix valid small points in a commit and reply with the SHA; reply with `file:line` evidence when you disagree.

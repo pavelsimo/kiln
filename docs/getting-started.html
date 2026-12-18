@@ -59,6 +59,8 @@ footer { border-top: 1px solid var(--line-soft); padding: 28px 0 40px; color: va
 
   <h2>1. Install the binary</h2>
   <p>You need <code>git</code> and an authenticated GitHub CLI (<code>gh auth login</code>).</p>
+  <p>On Linux and macOS, run the install script. It verifies the SHA-256 checksum and installs <code>kiln</code> into <code>~/.local/bin</code> (override with <code>KILN_INSTALL_DIR</code> or pin a release with <code>KILN_VERSION</code>).</p>
+  <pre><code>curl -fsSL https://pavelsimo.github.io/kiln/install.sh | sh</code></pre>
   <p>On Windows, you can install kiln with WinGet once Microsoft approves the first submission.</p>
   <pre><code>winget install pavelsimo.kiln</code></pre>
   <p>You can also install with Homebrew or Go.</p>

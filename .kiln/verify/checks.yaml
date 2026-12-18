@@ -2,7 +2,7 @@
 # and `kiln checks --run` executes every matching check that defines a `run` command.
 
 - id: ci-gate
-  when: { paths: ["**/*.go", "go.mod", "go.sum", ".golangci.yml"] }
+  when: { paths: ["**/*.go", "go.mod", "go.sum", ".golangci.yml", "docs/install.sh"] }
   run: make ci
   predicate: make ci exits 0 (fmt-check, lint, test, build, including TestSkillsMatchCLI)
   blocking: true

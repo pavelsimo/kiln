@@ -9,6 +9,7 @@ import (
 
 	"github.com/pavelsimo/kiln/internal/attest"
 	"github.com/pavelsimo/kiln/internal/ghx"
+	"github.com/pavelsimo/kiln/internal/gitx"
 	"github.com/pavelsimo/kiln/internal/status"
 	"github.com/pavelsimo/kiln/internal/ui"
 )
@@ -76,7 +77,7 @@ func printStatus(u *ui.UI, rep status.Report) {
 				parts = append(parts, u.Green("✓ green"))
 			}
 		}
-		if badge := verdictBadge(u, it.Verdict); badge != "" {
+		if badge := verdictBadge(u, it); badge != "" {
 			parts = append(parts, badge)
 		}
 		if w := waitingLabel(u, it.Waiting); w != "" {
@@ -96,8 +97,12 @@ func printStatus(u *ui.UI, rep status.Report) {
 	}
 }
 
-func verdictBadge(u *ui.UI, v *status.Verdict) string {
+func verdictBadge(u *ui.UI, it status.Item) string {
+	v := it.Verdict
 	if v == nil {
+		if it.PR != nil && !gitx.IsHousekeepingBranch(it.Branch) {
+			return u.Dim("not fetched")
+		}
 		return ""
 	}
 	switch {

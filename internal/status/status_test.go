@@ -2,7 +2,9 @@ package status
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pavelsimo/kiln/internal/attest"
@@ -24,6 +26,7 @@ func TestClassify(t *testing.T) {
 	notVerified := &Verdict{Verify: attest.NotVerified, Review: attest.Pass}
 	reviewFix := &Verdict{Verify: attest.Verified, Review: attest.Fix}
 	stale := &Verdict{Verify: StateStale, Review: StateStale}
+	reviewOnly := &Verdict{Review: attest.Pass}
 	unverified := &Verdict{}
 
 	tests := []struct {
@@ -52,6 +55,7 @@ func TestClassify(t *testing.T) {
 		{"local worktree inconclusive", "autopilot", "kiln/dark-mode", nil, inconclusive, WaitingInconclusive},
 		{"local worktree unverified", "gated", "kiln/dark-mode", nil, unverified, ""},
 		{"local worktree stale", "gated", "kiln/dark-mode", nil, stale, ""},
+		{"local worktree review without verify", "gated", "kiln/dark-mode", nil, reviewOnly, ""},
 		{"local worktree review fix", "gated", "kiln/dark-mode", nil, reviewFix, ""},
 	}
 	for _, tt := range tests {
@@ -149,5 +153,70 @@ func TestBuildAttestations(t *testing.T) {
 		if it.Branch == "kiln/wip" && (it.Verdict == nil || it.Verdict.Verify != "" || it.Verdict.Review != "") {
 			t.Errorf("running inside attested worktree leaked note onto kiln/wip: %+v", it.Verdict)
 		}
+	}
+}
+
+func TestBuildWithPRs(t *testing.T) {
+	ctx := context.Background()
+	r := gittest.New(t)
+	r.Git("checkout", "-q", "-b", "kiln/attested")
+	attestedSHA := r.Commit("✨ feat: attested", map[string]string{"a.txt": "1"})
+	g := gitx.New(run.Exec{}, r.Dir)
+	if _, err := attest.Write(ctx, g, attest.KindVerify, attest.Verified, attestedSHA, "main", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := attest.Write(ctx, g, attest.KindReview, attest.Pass, attestedSHA, "main", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	r.Git("checkout", "-q", "main")
+
+	prs := []ghx.PR{
+		{
+			Number:      12,
+			Title:       "Attested PR",
+			State:       "OPEN",
+			Mergeable:   "MERGEABLE",
+			HeadRefName: "kiln/attested",
+			HeadRefOid:  attestedSHA,
+			BaseRefName: "main",
+			StatusCheckRollup: []ghx.Check{
+				{Typename: "CheckRun", Name: "ci", Status: "COMPLETED", Conclusion: "SUCCESS"},
+			},
+		},
+		{
+			Number:      13,
+			Title:       "Remote unfetched PR",
+			State:       "OPEN",
+			Mergeable:   "MERGEABLE",
+			HeadRefName: "kiln/remote-only",
+			HeadRefOid:  "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+			BaseRefName: "main",
+			StatusCheckRollup: []ghx.Check{
+				{Typename: "CheckRun", Name: "ci", Status: "COMPLETED", Conclusion: "SUCCESS"},
+			},
+		},
+	}
+	raw, err := json.Marshal(prs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeGH := ghx.New(&run.Fake{
+		Responses: map[string]run.Response{
+			"gh pr list *": {Out: string(raw)},
+		},
+	}, r.Dir)
+
+	rep, err := Build(ctx, fakeGH, g, r.Dir, "acme/app", config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Work) != 2 {
+		t.Fatalf("got %d items, want 2: %+v", len(rep.Work), rep.Work)
+	}
+	if rep.Work[0].Branch != "kiln/attested" || rep.Work[0].Verdict == nil || !rep.Work[0].Verdict.Fresh || rep.Work[0].Waiting != WaitingMerge {
+		t.Errorf("attested PR: %+v (verdict=%+v)", rep.Work[0], rep.Work[0].Verdict)
+	}
+	if rep.Work[1].Branch != "kiln/remote-only" || rep.Work[1].Verdict != nil || rep.Work[1].Waiting != "" || !strings.Contains(rep.Work[1].Next, "kiln ready 13") {
+		t.Errorf("unfetched PR: %+v (verdict=%+v)", rep.Work[1], rep.Work[1].Verdict)
 	}
 }

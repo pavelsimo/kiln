@@ -269,7 +269,7 @@ func classifyWorktree(it *Item) {
 		it.Next = "fix review findings in " + it.Worktree
 	case it.Verdict.Verify == attest.Verified || it.Verdict.Verify == attest.Inconclusive:
 		it.Next = "run /kiln-review in " + it.Worktree
-	case it.Verdict.Verify == StateStale:
+	case it.Verdict.Verify == StateStale || it.Verdict.Review != "":
 		it.Next = "run /kiln-verify in " + it.Worktree
 	default:
 		it.Next = "continue in " + it.Worktree

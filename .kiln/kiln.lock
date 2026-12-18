@@ -1,11 +1,11 @@
 # Written by kiln init and kiln update. Don't edit: kiln uses these hashes to
 # tell your edits apart from files it can safely replace.
-version: v0.1.0-5-g1298cd3-dirty
+version: v0.1.0-7-g4edb5fa-dirty
 files:
     skills/kiln-onboard/SKILL.md: sha256:e5f4da382346bf1f2c6d556f601d71e7b3d05920a558ec772900c5d3a5623fd6
     skills/kiln-release/SKILL.md: sha256:4cb5ada2c0aeb840e87a89c3b6bd5641dea5cb951b0ed5db6602d293aa25ea7c
     skills/kiln-retro/SKILL.md: sha256:9950e52adc4958bb6383175e3d8d05e261d3bd9025042db448b68e49a143c924
     skills/kiln-review/SKILL.md: sha256:6fa9517c4b5398cf4c7253e16cfcea30587e492885a9fd53acffd06344fb0f8c
     skills/kiln-verify/SKILL.md: sha256:e039e408bfedd48d8b2debb624b06972f368c7d698a984c0714a3a01b28fa8db
-    skills/kiln/SKILL.md: sha256:3e74ccde6f0343f3b9490693d3b049652d3eddd7df7830656a3d3b9470d75adb
+    skills/kiln/SKILL.md: sha256:cc2cec0d5aeb9ca7769a619f1c10f27dae69418ab3c313f7c037124e63d84046
     skills/kiln/worker.md: sha256:9b7c49d3721ecee8bc474c6fffb0eece181b37a2c086d9b48f6527799872a46d

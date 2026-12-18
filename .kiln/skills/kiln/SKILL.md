@@ -53,7 +53,9 @@ Stop and show a short plan (approach, files, verification plan, risks) before wr
 - `plan` is in `rigor.<size>.force_gates` (always true for **L**)
 - the change touches a path under **Do not touch without asking** in `.kiln/PROJECT.md`
 
-For **L** tasks, break the plan into numbered, atomically human-reviewable slices (`T1..Tn`) so each commit or PR is small enough to review cleanly on its own. Otherwise proceed straight to the worktree.
+For **L** tasks, break the plan into numbered, atomically human-reviewable slices (`T1..Tn`) so each commit or PR is small enough to review cleanly on its own.
+
+Otherwise proceed straight to the worktree.
 
 ### 4. Start or resume a worktree
 

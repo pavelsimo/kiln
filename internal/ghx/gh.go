@@ -185,7 +185,7 @@ func (g *GH) PR(ctx context.Context, n int) (PR, error) {
 func (g *GH) OpenPRs(ctx context.Context) ([]PR, error) {
 	var ps []PR
 	err := g.json(ctx, &ps, "pr", "list", "--state", "open", "--limit", "200", "--json",
-		"number,title,state,isDraft,mergeable,reviewDecision,headRefName,headRefOid,statusCheckRollup")
+		"number,title,state,isDraft,mergeable,reviewDecision,headRefName,headRefOid,baseRefName,statusCheckRollup")
 	return ps, err
 }
 

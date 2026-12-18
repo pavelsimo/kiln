@@ -33,12 +33,13 @@ Generate the diff from `git diff <base>...HEAD`.
   - new behavior has a test that fails without the change
   - errors are handled, not swallowed; no silent retries or blanket nil guards
   - no secrets, debug output, or protected paths edited without approval
+  - user-facing changes feel clean to use (no unnecessary flags, config knobs, extra steps, or cryptic errors)
   - no public interface changed (if one did, review as **M**)
-- **M (`independent`):** spawn one fresh subagent. Line 1: `Read .kiln/skills/kiln/worker.md before anything else.` Give it **only** the goal, the diff, and `.kiln/PROJECT.md` (no build conversation). Ask for findings as `severity (blocker, major, minor, nit) · file:line · what is wrong · why it matters`, ending with `PASS` or `FIX`. Blockers and majors must cite exact code.
+- **M (`independent`):** spawn one fresh subagent. Line 1: `Read .kiln/skills/kiln/worker.md before anything else.` Give it **only** the goal, the diff, and `.kiln/PROJECT.md` (no build conversation). Ask it to check correctness, maintainability, and user ergonomics (flagging changes that work on paper but add unnecessary friction or feel clunky to use), returning findings as `severity (blocker, major, minor, nit) · file:line · what is wrong · why it matters`, ending with `PASS` or `FIX`. Blockers and majors must cite exact code.
 - **L (`adversarial`):** spawn 3 fresh subagents in parallel with the same clean inputs and distinct lenses:
   1. correctness, edge cases, and data shapes
   2. security, auth, data integrity, and migrations
-  3. blast radius and regressions against existing callers
+  3. blast radius, user ergonomics, and regressions against existing callers
   Tell each adversary: *try to break this change; attach an exact command (failing test, script, or curl) that reproduces every finding, with expected vs actual output; drop anything you did not run.* Rerun every repro command yourself on `HEAD`. **Only findings that actually reproduce count.** List dropped findings in one line.
 
 ### 4. Decide and attest

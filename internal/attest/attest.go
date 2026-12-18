@@ -151,7 +151,8 @@ func Read(ctx context.Context, g *gitx.Git, sha string) (Record, bool, error) {
 // Resolve finds the best matching verify and review attestations for head.
 // Exact SHA wins, then same-tree, then same patch-id (clean rebase), then the
 // newest stale attestation on an ancestor or same branch so callers can report it.
-func Resolve(ctx context.Context, g *gitx.Git, head, base string) (verify, review *Match, err error) {
+// When branch is empty, the checked-out branch is used only if head equals HEAD.
+func Resolve(ctx context.Context, g *gitx.Git, head, base, branch string) (verify, review *Match, err error) {
 	headTree, err := g.Tree(ctx, head)
 	if err != nil {
 		return nil, nil, fmt.Errorf("can't read tree for %s: %w", gitx.Short(head), err)
@@ -160,7 +161,11 @@ func Resolve(ctx context.Context, g *gitx.Git, head, base string) (verify, revie
 	if base != "" {
 		headPatchID, _ = g.PatchID(ctx, base, head)
 	}
-	branch := g.CurrentBranch(ctx)
+	if branch == "" {
+		if curHead, err := g.RevParse(ctx, "HEAD"); err == nil && curHead == head {
+			branch = g.CurrentBranch(ctx)
+		}
+	}
 
 	// Fast path: note directly on head.
 	if rec, ok, err := Read(ctx, g, head); err == nil && ok {

@@ -145,6 +145,7 @@ func Check(ctx context.Context, gh *ghx.GH, g *gitx.Git, opts Options) (Report, 
 			v, err := verdict.Check(ctx, g, verdict.Options{
 				Rev:                pr.HeadRefOid,
 				Base:               "origin/" + pr.BaseRefName,
+				Branch:             pr.HeadRefName,
 				AcceptInconclusive: opts.AcceptInconclusive,
 			})
 			if err != nil {

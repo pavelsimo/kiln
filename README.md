@@ -12,6 +12,10 @@ Works with Claude Code, Codex and Cursor. No GitHub labels, no mandatory issues,
 ## Install
 
 ```bash
+# Linux and macOS (verifies SHA-256, installs to ~/.local/bin)
+curl -fsSL https://pavelsimo.github.io/kiln/install.sh | sh
+
+# Homebrew
 brew install pavelsimo/tap/kiln
 ```
 

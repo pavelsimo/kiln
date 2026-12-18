@@ -22,7 +22,9 @@ cleanup() {
   fi
 }
 
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 fail() {
   printf 'kiln install: %s\n' "$1" >&2
@@ -142,13 +144,14 @@ main() {
   [ -f "${TMPDIR_WORK}/kiln" ] || fail "archive ${archive} did not contain kiln binary"
 
   mkdir -p "$install_dir"
-  STAGED_BIN="${install_dir}/.kiln.tmp.$$"
+  STAGED_BIN="$(mktemp "${install_dir}/.kiln.tmp.XXXXXX")"
   cp "${TMPDIR_WORK}/kiln" "$STAGED_BIN"
   chmod 755 "$STAGED_BIN"
   mv -f "$STAGED_BIN" "${install_dir}/kiln"
   STAGED_BIN=""
 
-  installed_version="$("${install_dir}/kiln" version 2>&1)"
+  installed_version="$("${install_dir}/kiln" version 2>&1)" \
+    || fail "installed ${install_dir}/kiln, but running it failed: ${installed_version}"
   printf 'Installed %s (%s)\n' "${install_dir}/kiln" "$installed_version"
 
   case ":${PATH:-}:" in

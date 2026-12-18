@@ -52,7 +52,15 @@ func fakeReleaseArchive(t *testing.T, scriptBody string) ([]byte, string) {
 func runInstallScript(t *testing.T, extraEnv ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("sh", installScriptRelPath)
-	cmd.Env = append(os.Environ(), extraEnv...)
+	env := make([]string, 0, len(os.Environ())+len(extraEnv))
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "KILN_") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, extraEnv...)
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -84,9 +92,12 @@ func TestInstallScript(t *testing.T) {
 				http.Redirect(w, r, "/releases/tag/v0.2.0", http.StatusFound)
 			case "/releases/tag/v0.2.0":
 				w.WriteHeader(http.StatusOK)
-			case "/releases/download/v0.2.0/checksums.txt":
+			case "/releases/download/v0.2.0/checksums.txt", "/releases/latest/download/checksums.txt":
+				if strings.HasPrefix(r.URL.Path, "/releases/latest/") {
+					latestHits.Add(1)
+				}
 				fmt.Fprintf(w, "%s  %s\n", archiveSum, archiveName)
-			case "/releases/download/v0.2.0/" + archiveName:
+			case "/releases/download/v0.2.0/" + archiveName, "/releases/latest/download/" + archiveName:
 				w.Write(archiveBytes)
 			default:
 				http.NotFound(w, r)

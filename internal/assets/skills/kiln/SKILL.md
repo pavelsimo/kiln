@@ -11,7 +11,7 @@ You take a task from a rough sentence (or an issue number) to a verified, review
 
 Read `.kiln/PROJECT.md` (commands, conventions, protected paths) and `.kiln/config.yaml` (`autonomy`, `gates`, `rigor`, `verify.live`). If `.kiln/PROJECT.md` is missing or still the default skeleton, suggest `/kiln-onboard` first.
 
-**No task given?** Run `kiln status --json`, show active worktrees and open PRs, suggest one clear next step (for example merging a green PR or resuming a worktree), and stop.
+**No task given?** Run `kiln status --json`, show active worktrees, open PRs, local attestations, and what is waiting on the user (merge, `INCONCLUSIVE` verify, or ready for PR), suggest one clear next step, and stop.
 
 ## Principles
 
@@ -30,11 +30,11 @@ Apply these on every task:
 
 ### 1. Restate the goal and size it
 
-Write one observable sentence for what changes, plus the type (`feature`, `bug`, `refactor`, `chore`, `investigate`, `release`) and size:
+Write one observable sentence for what changes, plus the type (`feature`, `bug`, `refactor`, `chore`, `investigate`, `release`) and size. Size by blast radius and verification oracle strength, not just line count:
 
-- **S**: one area, ~100 lines or fewer, no public interface change.
+- **S**: one area, ~100 lines or fewer, no public interface change, low blast radius (or well-specified code backed by a strong executable oracle).
 - **M**: several modules, or a public interface change.
-- **L**: cross-cutting work, migrations, security, or data. Split into smaller PRs when possible.
+- **L**: cross-cutting work, migrations, security, data, or core plumbing where prevention beats recovery (even if the diff is small). Split into smaller PRs when possible.
 
 If the user gave an issue (`#42`), read it with `gh issue view 42 --json number,title,body`. If the goal is too vague to state one observable outcome, ask up to 3 focused questions in one batch.
 
@@ -53,7 +53,7 @@ Stop and show a short plan (approach, files, verification plan, risks) before wr
 - `plan` is in `rigor.<size>.force_gates` (always true for **L**)
 - the change touches a path under **Do not touch without asking** in `.kiln/PROJECT.md`
 
-Otherwise proceed straight to the worktree.
+For **L** tasks, break the plan into numbered, atomically human-reviewable slices (`T1..Tn`) so each commit or PR is small enough to review cleanly on its own. Otherwise proceed straight to the worktree.
 
 ### 4. Start or resume a worktree
 
@@ -70,7 +70,7 @@ If a worktree for that branch already exists, `kiln start` returns `existed: tru
 Work in small, verifiable commits using gitmoji plus Conventional Commits (for example `✨ feat: add dark mode toggle`), staging explicit paths only (never `git add -A`, never `Co-authored-by` or AI attribution):
 
 - **Feature:** write a failing test for each observable behavior, implement the smallest fix, tidy, commit.
-- **Bug:** reproduce on the real surface first. Binary-search hypotheses with runtime evidence until you name the root cause at `file:line`. Commit the failing reproduction test alone (`✅ test: reproduce ...`), then the smallest fix (`🐛 fix: ...`).
+- **Bug:** treat bug reports as symptoms, not diagnoses; verify from first principles rather than taking the reporter's explanation at face value. Reproduce on the real surface first, binary-search hypotheses with runtime evidence until you name the root cause at `file:line`, then commit the failing reproduction test alone (`✅ test: reproduce ...`) and the smallest fix (`🐛 fix: ...`).
 - **Refactor:** map callers first, pin observable behavior with characterization tests (`✅ test: pin ...`), then refactor in small steps keeping tests green after each.
 - **Chore / docs:** make the change and run the project's lint/build checks.
 

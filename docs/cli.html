@@ -86,7 +86,7 @@ footer { border-top: 1px solid var(--line-soft); padding: 28px 0 40px; color: va
   <pre><code>kiln start &lt;slug-or-issue&gt; [--branch &lt;name&gt;] [--base &lt;ref&gt;] [--no-fetch]</code></pre>
 
   <h2>kiln status</h2>
-  <p>Shows active worktrees, open PRs, CI check summaries, and which PRs are ready to merge. Read-only.</p>
+  <p>Shows active worktrees, open PRs, CI check summaries, local attestation states, and which items are waiting on you (ready to merge, <code>INCONCLUSIVE</code> verify, or local worktree ready for a PR). Read-only.</p>
   <pre><code>kiln status [--no-github]</code></pre>
 
   <h2>kiln checks</h2>

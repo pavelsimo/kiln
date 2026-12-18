@@ -61,9 +61,9 @@ var g globals
 
 var rootCmd = &cobra.Command{
 	Use:   "kiln",
-	Short: "Coding-agent skills backed by a Go CLI that checks git and gh facts.",
-	Long: `kiln installs lean coding-agent skills into your repo and backs them with a Go CLI
-that verifies real facts over git and gh before anything merges.
+	Short: "Ship verified code with coding agents.",
+	Long: `kiln installs 6 lean skills into your repo and backs them with a Go CLI
+that verifies git and gh facts before anything merges.
 
 Setup:  kiln init · kiln update · kiln doctor
 Work:   kiln start · kiln status · kiln checks · kiln attest

@@ -139,4 +139,15 @@ func TestBuildAttestations(t *testing.T) {
 	if rep.Work[0].Waiting == "" || rep.Work[1].Waiting == "" || rep.Work[2].Waiting != "" {
 		t.Errorf("waiting items should sort first: %+v", rep.Work)
 	}
+
+	// Running status from inside an attested worktree must not mark unverified siblings stale.
+	fromWT, err := Build(ctx, nil, gFresh, gFresh.Dir, "acme/app", config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range fromWT.Work {
+		if it.Branch == "kiln/wip" && (it.Verdict == nil || it.Verdict.Verify != "" || it.Verdict.Review != "") {
+			t.Errorf("running inside attested worktree leaked note onto kiln/wip: %+v", it.Verdict)
+		}
+	}
 }

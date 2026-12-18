@@ -149,7 +149,7 @@ func Build(ctx context.Context, gh *ghx.GH, g *gitx.Git, root, repo string, cfg 
 				if t.base != "" && g.RefExists(ctx, "origin/"+t.base) {
 					base = "origin/" + t.base
 				}
-				if v, err := verdict.Check(ctx, g, verdict.Options{Rev: t.sha, Base: base}); err == nil {
+				if v, err := verdict.Check(ctx, g, verdict.Options{Rev: t.sha, Base: base, Branch: it.Branch}); err == nil {
 					it.Verdict = summarizeVerdict(v)
 				}
 			}

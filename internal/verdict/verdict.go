@@ -32,6 +32,7 @@ type Report struct {
 type Options struct {
 	Rev                string // the commit to judge (default HEAD)
 	Base               string // the target branch for patch-id comparison
+	Branch             string // branch name for stale-note lookup (default current branch when Rev is HEAD)
 	AcceptInconclusive bool   // let INCONCLUSIVE verify count as passing
 	Only               string // "", "verify" or "review"
 }
@@ -46,7 +47,7 @@ func Check(ctx context.Context, g *gitx.Git, opts Options) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("can't resolve %s", rev)
 	}
-	v, r, err := attest.Resolve(ctx, g, head, opts.Base)
+	v, r, err := attest.Resolve(ctx, g, head, opts.Base, opts.Branch)
 	if err != nil {
 		return Report{}, err
 	}

@@ -24,7 +24,7 @@ func TestWriteReadAndResolve(t *testing.T) {
 	}
 
 	// Fast path: exact SHA match preserves both verify and review.
-	v, rev, err := Resolve(ctx, g, sha, "main")
+	v, rev, err := Resolve(ctx, g, sha, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestWriteReadAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, rev, err = Resolve(ctx, g, rebased, "main")
+	v, rev, err = Resolve(ctx, g, rebased, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +54,24 @@ func TestWriteReadAndResolve(t *testing.T) {
 
 	// Code change makes both stale.
 	edited := r.Commit("✨ feat: change css", map[string]string{"theme.css": "darker"})
-	v, rev, err = Resolve(ctx, g, edited, "main")
+	v, rev, err = Resolve(ctx, g, edited, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v == nil || v.Fresh || v.How != "stale" || rev == nil || rev.Fresh || rev.How != "stale" {
 		t.Fatalf("want stale after code edit, got verify=%+v review=%+v", v, rev)
+	}
+
+	// Resolving an unrelated commit while on an attested branch must not bleed this branch's notes.
+	r.Git("checkout", "-q", "-b", "kiln/other", "main")
+	other := r.Commit("✨ feat: other", map[string]string{"other.txt": "1"})
+	r.Git("checkout", "-q", "kiln/dark-mode")
+	v, rev, err = Resolve(ctx, g, other, "main", "kiln/other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v != nil || rev != nil {
+		t.Fatalf("unrelated branch leaked notes: verify=%+v review=%+v", v, rev)
 	}
 }
 

@@ -148,7 +148,8 @@ main() {
   mv -f "$STAGED_BIN" "${install_dir}/kiln"
   STAGED_BIN=""
 
-  printf 'Installed %s (%s)\n' "${install_dir}/kiln" "$("${install_dir}/kiln" version)"
+  installed_version="$("${install_dir}/kiln" version 2>&1)"
+  printf 'Installed %s (%s)\n' "${install_dir}/kiln" "$installed_version"
 
   case ":${PATH:-}:" in
     *":${install_dir}:"*) ;;

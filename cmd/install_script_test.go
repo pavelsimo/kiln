@@ -66,7 +66,7 @@ func TestInstallScript(t *testing.T) {
 	}
 
 	archiveName := fmt.Sprintf("kiln_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
-	archiveBytes, archiveSum := fakeReleaseArchive(t, "#!/bin/sh\necho 'kiln v0.2.0'\n")
+	archiveBytes, archiveSum := fakeReleaseArchive(t, "#!/bin/sh\necho 'kiln 0.2.0' >&2\n")
 
 	t.Run("syntax check", func(t *testing.T) {
 		cmd := exec.Command("sh", "-n", installScriptRelPath)
@@ -111,11 +111,16 @@ func TestInstallScript(t *testing.T) {
 		}
 
 		binPath := filepath.Join(installDir, "kiln")
+		wantInstalled := fmt.Sprintf("Installed %s (kiln 0.2.0)", binPath)
+		if !strings.Contains(out, wantInstalled) {
+			t.Errorf("expected %q in output, got:\n%s", wantInstalled, out)
+		}
+
 		got, err := exec.Command(binPath, "version").CombinedOutput()
 		if err != nil {
 			t.Fatalf("running installed binary failed: %v\n%s", err, got)
 		}
-		if strings.TrimSpace(string(got)) != "kiln v0.2.0" {
+		if strings.TrimSpace(string(got)) != "kiln 0.2.0" {
 			t.Fatalf("unexpected binary output: %q", string(got))
 		}
 	})
@@ -189,7 +194,7 @@ func TestInstallScript(t *testing.T) {
 		if err != nil {
 			t.Fatalf("running upgraded binary failed: %v\n%s", err, got)
 		}
-		if strings.TrimSpace(string(got)) != "kiln v0.2.0" {
+		if strings.TrimSpace(string(got)) != "kiln 0.2.0" {
 			t.Fatalf("expected upgraded binary, got %q", string(got))
 		}
 
